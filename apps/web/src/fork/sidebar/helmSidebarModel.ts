@@ -307,3 +307,16 @@ export function helmFolderRails(
   }
   return rails;
 }
+
+/** How many of these threads are waiting for the user. */
+export function countHelmNeedsAction<T extends HelmThreadInput>(
+  threads: readonly T[],
+  visitedAt?: (thread: T) => string | null | undefined,
+): number {
+  let count = 0;
+  for (const thread of threads) {
+    const input = visitedAt ? { ...thread, lastVisitedAt: visitedAt(thread) } : thread;
+    if (resolveHelmThreadBand(input) === "needs-action") count += 1;
+  }
+  return count;
+}

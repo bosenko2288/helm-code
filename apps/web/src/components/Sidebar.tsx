@@ -133,6 +133,7 @@ import {
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   collapseHelmFolders,
+  countHelmNeedsAction,
   helmFolderRails,
   orderThreadsForHelm,
   plainHelmFolders,
@@ -140,6 +141,8 @@ import {
 } from "../fork/sidebar/helmSidebarModel"; // fork
 import { useHelmSidebar } from "../fork/sidebar/useHelmSidebar"; // fork
 import { HelmAllChatsButton } from "../fork/sidebar/HelmAllChatsButton"; // fork
+import { HelmAttentionBadge } from "../fork/sidebar/HelmAttentionBadge"; // fork
+import { setHelmAttentionCount } from "../fork/sidebar/helmAttention"; // fork
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -2169,6 +2172,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
+  // fork: chats waiting for the user, for the header badge and the window title.
+  const helmAttention = helmSidebar.enabled
+    ? countHelmNeedsAction([...pinnedThreads, ...activeThreads], helmSidebar.visitedAt)
+    : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the count into the window-title store outside React
+  useEffect(() => {
+    setHelmAttentionCount(helmAttention);
+  }, [helmAttention]);
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
@@ -2955,8 +2966,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
               canRename: !fromSearch,
               supports: {
-                settlement: configLoaded,
-                autoSettleOptOut: supportsAutoSettleOptOut,
+                settlement: configLoaded && !helmSidebar.enabled, // fork: no Settle in the Helm sidebar
+                autoSettleOptOut: supportsAutoSettleOptOut && !helmSidebar.enabled, // fork
                 snooze: configLoaded,
                 pinning: configLoaded,
                 titleRegeneration: configLoaded,
@@ -3318,7 +3329,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
-              helmToggle={<HelmAllChatsButton />} // fork
+              helmToggle={
+                <>
+                  <HelmAttentionBadge />
+                  <HelmAllChatsButton />
+                </>
+              } // fork
               projectScope={
                 <Combobox
                   items={projectScopeItems}
@@ -3794,7 +3810,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 ? "unsettle"
                                 : "settle"
                           }
-                          settlementSupported={serverConfigs.has(thread.environmentId)}
+                          settlementSupported={
+                            serverConfigs.has(thread.environmentId) && !helmSidebar.enabled
+                          } // fork
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}

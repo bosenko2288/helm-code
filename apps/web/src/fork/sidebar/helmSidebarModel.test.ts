@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildHelmFolderTree,
   collapseHelmFolders,
+  countHelmNeedsAction,
   helmFolderColor,
   helmFolderRails,
   orderThreadsForHelm,
@@ -286,5 +287,17 @@ describe("helmFolderRails", () => {
   it("keeps a folder's colour the same between calls", () => {
     expect(helmFolderColor("env:project-1")).toBe(helmFolderColor("env:project-1"));
     expect(helmFolderColor("env:project-1")).toMatch(/^hsl\(\d+ 62% 58%\)$/);
+  });
+});
+
+describe("countHelmNeedsAction", () => {
+  it("counts only the chats that wait for the user", () => {
+    const threads = [
+      thread("a", { hasPendingApprovals: true }),
+      thread("b", { runtime: running }),
+      thread("c"),
+      thread("d", { hasPendingUserInput: true }),
+    ];
+    expect(countHelmNeedsAction(threads)).toBe(2);
   });
 });

@@ -70,6 +70,7 @@ import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommand
 import { registerOpenFavoriteEditorCommand } from "./components/chat/OpenInPickerShortcut";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
+import { getHelmAttentionCount, subscribeHelmAttention } from "./fork/sidebar/helmAttention"; // fork
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
 function startClientAppearance(): void {
@@ -190,7 +191,9 @@ function startDocumentTitle(router: AppRouter): void {
       desktop: isElectron,
     });
     // Projects change whenever any project does; most changes leave the title alone.
-    if (document.title !== title) document.title = title;
+    const waiting = getHelmAttentionCount(); // fork: "(3) title" while chats wait for the user
+    const shownTitle = waiting > 0 ? `(${waiting}) ${title}` : title;
+    if (document.title !== shownTitle) document.title = shownTitle;
   };
   // The open thread's own shell, since the shell lists skip threads hidden by a tag filter.
   let unsubscribeOpenThread = () => {};
@@ -223,6 +226,7 @@ function startDocumentTitle(router: AppRouter): void {
   appAtomRegistry.subscribe(primaryServerConfigAtom, write, { immediate: true });
   appAtomRegistry.subscribe(environmentProjects.projectsAtom, write);
   subscribeClientSettings(write);
+  subscribeHelmAttention(write); // fork
   onCurrentMessagesChange(write);
   router.subscribe("onResolved", updateOpenThread);
   useComposerDraftStore.subscribe(updateOpenThread);
