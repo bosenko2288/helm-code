@@ -106,7 +106,8 @@ function PickerBody(props: {
     }
     try {
       await pickFile(props.id, await helmFileFromUrl(url));
-    } catch {
+    } catch (error) {
+      console.error("Helm: could not take the project favicon", error);
       toastManager.add({ type: "error", title: gt`Could not read the project's favicon` });
     }
   };
