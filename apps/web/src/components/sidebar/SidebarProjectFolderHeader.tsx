@@ -7,6 +7,7 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
 import { cn } from "~/lib/utils";
+import { HelmRails } from "../../fork/sidebar/HelmRails"; // fork
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -45,6 +46,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   hiddenThreads: readonly EnvironmentThreadShell[];
   /** fork: nesting level in the Helm tree; 0 is a top-level folder. */
   depth?: number;
+  /** fork: line colours from the top folder down to this one. */
+  rails?: readonly string[];
+  /** fork: draw this folder's own line (it is open and has chats or nested folders). */
+  ownRail?: boolean;
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (
@@ -76,13 +81,18 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
+      // fork: a nested folder pads instead of margining, so its ancestors' lines run unbroken.
       className={cn(
-        "group/project-folder relative mt-2 list-none first:mt-0",
-        // fork: nested folders are indented and carry a guide line.
-        (props.depth ?? 0) > 0 &&
-          "border-s-2 border-sidebar-foreground/35 " + (props.depth === 1 ? "ms-5" : "ms-10"),
+        "group/project-folder relative list-none first:mt-0",
+        (props.depth ?? 0) > 0 ? "pt-2" : "mt-2",
       )}
     >
+      <HelmRails
+        colors={
+          props.rails ? (props.ownRail ? props.rails : props.rails.slice(0, props.depth ?? 0)) : []
+        }
+        ownTop={props.ownRail ? ((props.depth ?? 0) > 0 ? "2rem" : "1.5rem") : undefined}
+      />
       <button
         type="button"
         data-sidebar-row={rowId}
@@ -96,6 +106,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
+        style={
+          props.depth
+            ? { paddingLeft: `calc(var(--sidebar-row-content-inset) + ${props.depth}rem)` }
+            : undefined
+        }
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <ProjectFavicon
@@ -134,7 +149,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         />
       </button>
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      <span
+        style={(props.depth ?? 0) > 0 ? { top: "0.5rem" } : undefined}
+        className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100"
+      >
         <SharedTooltipTrigger
           render={
             <Button

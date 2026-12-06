@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildHelmFolderTree,
   collapseHelmFolders,
+  helmFolderColor,
+  helmFolderRails,
   orderThreadsForHelm,
   resolveHelmThreadBand,
   rollupFolderCounts,
@@ -268,5 +270,21 @@ describe("collapseHelmFolders", () => {
     ]);
     expect(result.map((folder) => folder.group.projectKey)).toEqual(["a"]);
     expect(result[0]!.hiddenThreads).toEqual(["b1", "c1"]);
+  });
+});
+
+describe("helmFolderRails", () => {
+  it("gives a nested folder its ancestors' colours first, then its own", () => {
+    const rails = helmFolderRails([
+      { group: { projectKey: "z" }, parentKey: null },
+      { group: { projectKey: "o" }, parentKey: "z" },
+    ]);
+    expect(rails.get("z")).toEqual([helmFolderColor("z")]);
+    expect(rails.get("o")).toEqual([helmFolderColor("z"), helmFolderColor("o")]);
+  });
+
+  it("keeps a folder's colour the same between calls", () => {
+    expect(helmFolderColor("env:project-1")).toBe(helmFolderColor("env:project-1"));
+    expect(helmFolderColor("env:project-1")).toMatch(/^hsl\(\d+ 62% 58%\)$/);
   });
 });

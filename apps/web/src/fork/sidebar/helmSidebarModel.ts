@@ -282,3 +282,28 @@ export function collapseHelmFolders<T, F extends HelmCollapsibleFolder<T>>(
         : { ...folder, hiddenThreads: [...folder.hiddenThreads, ...extra] };
     });
 }
+
+/** A stable colour per project, so a folder and its chats share one line colour. */
+export function helmFolderColor(projectKey: string): string {
+  let hash = 0;
+  for (const char of projectKey) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return `hsl(${(hash * 137) % 360} 62% 58%)`;
+}
+
+/** Per folder: the colours of its ancestors from the top, then its own. Parents come first in `folders`. */
+export function helmFolderRails(
+  folders: ReadonlyArray<{
+    readonly group: { readonly projectKey: string };
+    readonly parentKey: string | null;
+  }>,
+): Map<string, readonly string[]> {
+  const rails = new Map<string, readonly string[]>();
+  for (const folder of folders) {
+    const inherited = folder.parentKey === null ? undefined : rails.get(folder.parentKey);
+    rails.set(folder.group.projectKey, [
+      ...(inherited ?? []),
+      helmFolderColor(folder.group.projectKey),
+    ]);
+  }
+  return rails;
+}

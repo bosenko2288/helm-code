@@ -4,6 +4,7 @@ import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
+import { HelmRails } from "../../fork/sidebar/HelmRails"; // fork
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../CustomSnoozeDialog";
@@ -672,6 +673,8 @@ type SidebarThreadRowProps = {
   navigationParent?: string | undefined;
   /** fork: nesting level of the folder this row sits in (Helm sidebar); 0 or unset is top level. */
   folderDepth?: number | undefined;
+  /** fork: line colours from the top folder down to the folder this row sits in. */
+  folderRails?: readonly string[] | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1750,9 +1753,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
           metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
-          sortable?.isDragging && "relative z-20",
+          sortable?.isDragging && "z-20",
+          (sortable?.isDragging || props.folderRails) && "relative",
         )}
       >
+        <HelmRails colors={props.folderRails ?? []} />
         <ThreadHoverCardTrigger
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -1774,11 +1779,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 inFolder && "ps-9",
-                // fork: nested Helm folders indent their rows and draw a guide line.
-                (props.folderDepth ?? 0) > 0 &&
-                  "border-s-2 border-sidebar-foreground/35 " +
-                    (props.folderDepth === 1 ? "ms-5" : "ms-10"),
               )}
+              // fork: rows in nested Helm folders step right with their folder.
+              style={
+                (props.folderDepth ?? 0) > 0
+                  ? { paddingInlineStart: `calc(2.25rem + ${props.folderDepth}rem)` }
+                  : undefined
+              }
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}

@@ -133,6 +133,7 @@ import {
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   collapseHelmFolders,
+  helmFolderRails,
   orderThreadsForHelm,
   plainHelmFolders,
   shapeHelmFolders,
@@ -596,6 +597,7 @@ function useSidebarThreads(input: {
             helm.visitedAt,
           )
         : plainHelmFolders<EnvironmentThreadShell, (typeof groupedFolders)[number]>(groupedFolders);
+  const helmRails = shapedFolders === null ? null : helmFolderRails(shapedFolders); // fork
   const mappedFolders =
     shapedFolders === null
       ? null
@@ -623,6 +625,7 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
             depth: folder.depth, // fork
             parentKey: folder.parentKey, // fork
+            rails: helmRails?.get(folder.group.projectKey) ?? [], // fork
           };
         });
   // fork: folders under a closed folder are not drawn; the closed one counts their chats.
@@ -3749,6 +3752,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
                       folderDepth?: number, // fork
+                      folderRails?: readonly string[], // fork
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -3775,6 +3779,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           folderDepth={folderDepth} // fork
+                          folderRails={folderRails} // fork
                           layout={rowLayout}
                           navigationParent={
                             folderRow ??
@@ -3893,13 +3898,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
                               depth={folder.depth}
+                              rails={folder.rails} // fork
+                              ownRail={
+                                !folder.collapsed &&
+                                (folder.threads.length > 0 ||
+                                  projectFolders.some(
+                                    (other) => other.parentKey === folder.group.projectKey,
+                                  ))
+                              } // fork
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
                             />,
                           );
                           for (const thread of folder.threads) {
-                            items.push(renderThreadRow(thread, "active", folderRow, folder.depth));
+                            items.push(
+                              renderThreadRow(
+                                thread,
+                                "active",
+                                folderRow,
+                                folder.depth,
+                                folder.rails,
+                              ),
+                            );
                           }
                           if (showMore || folder.canShowLess) {
                             items.push(
