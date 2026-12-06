@@ -1,14 +1,23 @@
 // fork: a small popover to give a folder or project its own colour, emoji or picture.
 import { useGT } from "gt-react";
-import { ImageIcon } from "lucide-react";
+import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
+import { GlobeIcon, ImageIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
+import { toastManager } from "../../components/ui/toast";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { projectFaviconUrlAtom } from "../../state/assets";
+import { helmFileFromUrl } from "./helmIconFile";
 import { HelmNodeGlyph } from "./HelmNodeGlyph";
 import { useHelmPictureFromFile } from "./helmPicture";
 import { helmLayoutActions, useHelmLayout } from "./helmLayoutActions";
-import { helmStylePicker, useHelmStylePickerTarget } from "./helmStylePickerStore";
+import {
+  helmStylePicker,
+  useHelmStylePickerTarget,
+  type HelmStylePickerProject,
+} from "./helmStylePickerStore";
 
 const COLORS = [
   "#4f8cff",
@@ -51,18 +60,27 @@ const EMOJIS = [
 ] as const;
 
 const PICKER_WIDTH = 248;
-const PICKER_HEIGHT = 300;
+const PICKER_HEIGHT = 340;
 
 export function HelmStylePicker() {
   const target = useHelmStylePickerTarget();
   if (target === null) return null;
   return createPortal(
-    <PickerBody key={target.id} id={target.id} position={target.position} />,
+    <PickerBody
+      key={target.id}
+      id={target.id}
+      position={target.position}
+      project={target.project}
+    />,
     document.body,
   );
 }
 
-function PickerBody(props: { id: string; position: { x: number; y: number } }) {
+function PickerBody(props: {
+  id: string;
+  position: { x: number; y: number };
+  project: HelmStylePickerProject | undefined;
+}) {
   const gt = useGT();
   const layout = useHelmLayout();
   const style = layout.styles?.[props.id];
@@ -70,6 +88,28 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState("");
   const pickFile = useHelmPictureFromFile();
+  const takeFavicon = async (project: HelmStylePickerProject) => {
+    const url = appAtomRegistry.get(
+      projectFaviconUrlAtom({
+        environmentId: project.environmentId,
+        cwd: project.workspaceRoot,
+        faviconPath: project.faviconPath,
+      }),
+    );
+    if (!url || isProjectFaviconFallbackUrl(url)) {
+      toastManager.add({
+        type: "info",
+        title: gt`This project has no favicon`,
+        description: gt`Use a picture file instead.`,
+      });
+      return;
+    }
+    try {
+      await pickFile(props.id, await helmFileFromUrl(url));
+    } catch {
+      toastManager.add({ type: "error", title: gt`Could not read the project's favicon` });
+    }
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes on outside click and Escape, which only the document can report
   useEffect(() => {
@@ -187,6 +227,16 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
         )}
         {gt`Picture from a file...`}
       </button>
+      {props.project ? (
+        <button
+          type="button"
+          onClick={() => void takeFavicon(props.project!)}
+          className="mt-0.5 flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-accent"
+        >
+          <GlobeIcon aria-hidden className="size-4 text-muted-foreground" />
+          {gt`Take the project's favicon`}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,24 @@ const MAX_DATA_URL_LENGTH = 38_000;
 const SIZES = [64, 48, 32] as const;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
+/** Reads a picture from a `data:` or http(s) URL, through the desktop app where it can. */
+export async function helmFileFromUrl(url: string): Promise<File> {
+  const readMedia = window.desktopBridge?.readMedia;
+  if (!url.startsWith("data:") && readMedia) {
+    const media = await readMedia(url);
+    if (!media || media.status < 200 || media.status >= 300 || media.data.length === 0) {
+      throw new Error("Could not read the picture");
+    }
+    return new File([new Uint8Array(media.data)], "favicon", {
+      type: media.mimeType.split(";")[0] ?? "",
+    });
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Could not read the picture");
+  const blob = await response.blob();
+  return new File([blob], "favicon", { type: blob.type });
+}
+
 export async function helmIconFromFile(file: File): Promise<string> {
   if (!file.type.startsWith("image/") || file.size > MAX_FILE_BYTES) {
     throw new Error("Not a picture, or too large");
