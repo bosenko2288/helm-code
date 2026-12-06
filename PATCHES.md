@@ -16,6 +16,20 @@ Helm Code is an unofficial personal fork of [pingdotgg/t3code](https://github.co
 | Pairing link parse | `packages/shared/src/remote.ts` | accepts `helmcode` too |
 | Installer id / artifact / product name | `scripts/build-desktop-artifact.ts`, `apps/desktop/package.json`, `apps/desktop/resources/installer.nsh` | `com.bosenko.helmcode`, `Helm-Code-*`, `Helm Code` |
 
+## Sidebar (Helm sidebar)
+
+New code lives in `apps/web/src/fork/sidebar/` (`helmSidebarModel.ts` + tests, `useHelmSidebar.ts`, `HelmSidebarSettingsRows.tsx`). Hooks in upstream files, all marked `fork`:
+
+| File | Hook |
+|---|---|
+| `packages/contracts/src/settings.ts` | `helmSidebarEnabled` (default on), `helmSidebarAllChats` |
+| `apps/web/src/components/Sidebar.tsx` | folder mode follows Helm; no Settled (`NO_SETTLEMENT_ENVIRONMENTS`); active threads ordered by state; folders nested by path and collapsed with their children |
+| `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx` | `depth` prop indents nested folders |
+| `apps/web/src/components/settings/LabsSettingsPanel.tsx`, `settingsSearch.ts` | Labs rows |
+| `apps/desktop/src/settings/DesktopClientSettings.test.ts` | fixture lists the two new keys |
+
+Behavior: needs-you chats first, then by last activity, working last. `Zarina\Odoo` nests under `Zarina` when both are projects. A closed folder counts its nested chats. "All chats" drops the folders. Settling does nothing visible (no thread lands in Settled); the server's auto-settle rules should still be switched off in Settings -> Threads.
+
 ## Known test drift
 Identity tests that hard-code official names fail on purpose (DesktopEnvironment, DesktopUserData, DesktopClerk, ElectronProtocol, remote). Update the expectations when touching them; do not revert the identity.
 
