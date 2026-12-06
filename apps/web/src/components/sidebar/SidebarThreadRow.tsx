@@ -1776,8 +1776,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 inFolder && "ps-9",
                 // fork: nested Helm folders indent their rows and draw a guide line.
                 (props.folderDepth ?? 0) > 0 &&
-                  "border-s border-sidebar-foreground/20 " +
-                    (props.folderDepth === 1 ? "ms-4" : "ms-8"),
+                  "border-s-2 border-sidebar-foreground/35 " +
+                    (props.folderDepth === 1 ? "ms-5" : "ms-10"),
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}

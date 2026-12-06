@@ -138,6 +138,7 @@ import {
   shapeHelmFolders,
 } from "../fork/sidebar/helmSidebarModel"; // fork
 import { useHelmSidebar } from "../fork/sidebar/useHelmSidebar"; // fork
+import { HelmAllChatsButton } from "../fork/sidebar/HelmAllChatsButton"; // fork
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -3314,6 +3315,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              helmToggle={<HelmAllChatsButton />} // fork
               projectScope={
                 <Combobox
                   items={projectScopeItems}
