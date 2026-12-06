@@ -9,6 +9,8 @@ import { memo, type HTMLAttributes } from "react";
 import { cn } from "~/lib/utils";
 import { HELM_DROP_CLASS } from "../../fork/sidebar/helmDnd"; // fork
 import { HelmRails } from "../../fork/sidebar/HelmRails"; // fork
+import { HelmNodeGlyph, hasHelmGlyph } from "../../fork/sidebar/HelmNodeGlyph"; // fork
+import type { HelmNodeStyle } from "../../fork/sidebar/helmLayoutModel"; // fork
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -49,8 +51,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   depth?: number;
   /** fork: line colours from the top folder down to this one. */
   rails?: readonly string[];
-  /** fork: own emoji, shown instead of the project icon. */
-  emoji?: string | undefined;
+  /** fork: own picture or emoji, shown instead of the project icon. */
+  nodeStyle?: HelmNodeStyle | undefined;
   /** fork: chats of projects nested below, counted while this project is closed. */
   nestedThreads?: readonly EnvironmentThreadShell[] | undefined;
   /** fork: draw this folder's own line (it is open and has chats or nested folders). */
@@ -125,13 +127,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         }
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {props.emoji ? (
-          <span
-            aria-hidden
-            className="flex size-4 shrink-0 items-center justify-center text-sm leading-none"
-          >
-            {props.emoji}
-          </span>
+        {hasHelmGlyph(props.nodeStyle) ? (
+          <HelmNodeGlyph style={props.nodeStyle} />
         ) : (
           <ProjectFavicon
             project={group}

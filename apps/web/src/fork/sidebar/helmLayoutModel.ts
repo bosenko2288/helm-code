@@ -22,6 +22,8 @@ export type HelmLayoutNode = HelmLayoutFolder | HelmLayoutProject;
 export interface HelmNodeStyle {
   readonly color?: string;
   readonly emoji?: string;
+  /** A small picture from a file, as a `data:image/` URL. Wins over the emoji. */
+  readonly icon?: string;
 }
 
 export interface HelmLayout {
@@ -56,6 +58,8 @@ const isRef = (node: HelmLayoutNode, ref: HelmNodeRef): boolean =>
 
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const MAX_EMOJI_LENGTH = 16;
+const MAX_ICON_LENGTH = 40_000;
+const ICON_PREFIX = "data:image/";
 
 function readStyles(value: unknown): Record<string, HelmNodeStyle> {
   const out: Record<string, HelmNodeStyle> = {};
@@ -69,8 +73,18 @@ function readStyles(value: unknown): Record<string, HelmNodeStyle> {
       typeof entry.emoji === "string" && entry.emoji.length > 0
         ? entry.emoji.slice(0, MAX_EMOJI_LENGTH)
         : null;
-    if (color === null && emoji === null) continue;
-    out[id] = { ...(color ? { color } : {}), ...(emoji ? { emoji } : {}) };
+    const icon =
+      typeof entry.icon === "string" &&
+      entry.icon.startsWith(ICON_PREFIX) &&
+      entry.icon.length <= MAX_ICON_LENGTH
+        ? entry.icon
+        : null;
+    if (color === null && emoji === null && icon === null) continue;
+    out[id] = {
+      ...(color ? { color } : {}),
+      ...(emoji ? { emoji } : {}),
+      ...(icon ? { icon } : {}),
+    };
   }
   return out;
 }
@@ -250,11 +264,15 @@ export function removeHelmFolder(layout: HelmLayout, id: string): HelmLayout {
   return { nodes: remove(layout.nodes), ...kept };
 }
 
-/** Sets or clears the own colour and emoji of a folder (id) or project (key). `null` clears. */
+/** Sets or clears the own colour, emoji and icon of a folder (id) or project (key). `null` clears. */
 export function setHelmNodeStyle(
   layout: HelmLayout,
   id: string,
-  change: { readonly color?: string | null; readonly emoji?: string | null },
+  change: {
+    readonly color?: string | null;
+    readonly emoji?: string | null;
+    readonly icon?: string | null;
+  },
 ): HelmLayout {
   const current = layout.styles?.[id];
   const color = change.color === undefined ? current?.color : (change.color ?? undefined);
@@ -262,10 +280,23 @@ export function setHelmNodeStyle(
     change.emoji === undefined
       ? current?.emoji
       : change.emoji?.trim().slice(0, MAX_EMOJI_LENGTH) || undefined;
+  const icon =
+    change.icon === undefined
+      ? current?.icon
+      : change.icon?.startsWith(ICON_PREFIX) && change.icon.length <= MAX_ICON_LENGTH
+        ? change.icon
+        : undefined;
   const { [id]: _old, ...others } = layout.styles ?? {};
   const styles =
-    color || emoji
-      ? { ...others, [id]: { ...(color ? { color } : {}), ...(emoji ? { emoji } : {}) } }
+    color || emoji || icon
+      ? {
+          ...others,
+          [id]: {
+            ...(color ? { color } : {}),
+            ...(emoji ? { emoji } : {}),
+            ...(icon ? { icon } : {}),
+          },
+        }
       : others;
   return Object.keys(styles).length > 0 ? { nodes: layout.nodes, styles } : { nodes: layout.nodes };
 }

@@ -380,3 +380,27 @@ describe("own colour and emoji", () => {
     expect(row.kind === "project" ? row.below : null).toEqual(["b"]);
   });
 });
+
+describe("own picture", () => {
+  const icon = "data:image/png;base64,AAAA";
+
+  it("keeps a picture, refuses anything that is not an image or is too big", () => {
+    const set = setHelmNodeStyle({ nodes: [project("p")] }, "p", { icon });
+    expect(set.styles).toEqual({ p: { icon } });
+    expect(parseHelmLayout(serializeHelmLayout(set)).styles).toEqual({ p: { icon } });
+    expect(
+      setHelmNodeStyle(set, "p", { icon: "https://example.com/a.png" }).styles,
+    ).toBeUndefined();
+    expect(
+      setHelmNodeStyle(set, "p", { icon: `data:image/png;base64,${"A".repeat(40_000)}` }).styles,
+    ).toBeUndefined();
+    const raw = JSON.stringify({ nodes: [], styles: { a: { icon: "javascript:alert(1)" } } });
+    expect(parseHelmLayout(raw).styles).toBeUndefined();
+  });
+
+  it("lets the picture and the emoji be swapped for each other", () => {
+    const withIcon = setHelmNodeStyle({ nodes: [] }, "p", { icon });
+    const emojiOnly = setHelmNodeStyle(withIcon, "p", { emoji: "💼", icon: null });
+    expect(emojiOnly.styles).toEqual({ p: { emoji: "💼" } });
+  });
+});

@@ -140,6 +140,7 @@ import {
 import {
   flattenHelmLayout,
   hasOpenHelmFolder,
+  type HelmNodeStyle,
   type HelmFolderRow,
 } from "../fork/sidebar/helmLayoutModel"; // fork
 import { HelmStylePicker } from "../fork/sidebar/HelmStylePicker"; // fork
@@ -673,7 +674,7 @@ function useSidebarThreads(input: {
             rails: [...(layoutRow?.ancestors ?? []), folder.group.projectKey].map((id) =>
               helmNodeColor(helmLayout.styles, id),
             ), // fork
-            emoji: helmLayout.styles?.[folder.group.projectKey]?.emoji, // fork
+            nodeStyle: helmLayout.styles?.[folder.group.projectKey], // fork
             nestedThreads: collapsed // fork
               ? (layoutRow?.below ?? []).flatMap((key) => threadsByKey.get(key) ?? EMPTY_THREADS)
               : EMPTY_THREADS,
@@ -685,7 +686,7 @@ function useSidebarThreads(input: {
         kind: "folder";
         row: HelmFolderRow;
         rails: string[];
-        emoji: string | undefined;
+        nodeStyle: HelmNodeStyle | undefined;
         threads: readonly EnvironmentThreadShell[];
       };
   const mappedByKey = new Map(
@@ -715,7 +716,7 @@ function useSidebarThreads(input: {
               kind: "folder",
               row,
               rails: [...row.ancestors, row.id].map((id) => helmNodeColor(helmLayout.styles, id)),
-              emoji: helmLayout.styles?.[row.id]?.emoji,
+              nodeStyle: helmLayout.styles?.[row.id],
               threads: row.projectKeys.flatMap((key) => threadsByKey.get(key) ?? EMPTY_THREADS),
             },
           ];
@@ -1520,7 +1521,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
-              ...(helmMenuEnabled ? [{ id: "helm-style", label: gt`Colour and emoji` }] : []), // fork
+              ...(helmMenuEnabled ? [{ id: "helm-style", label: gt`Colour and icon` }] : []), // fork
             ],
             position,
             source,
@@ -4027,7 +4028,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 key={`helm-folder:${entry.row.id}`}
                                 row={entry.row}
                                 rails={entry.rails}
-                                emoji={entry.emoji}
+                                nodeStyle={entry.nodeStyle}
                                 threads={entry.threads}
                                 projectKeys={helmProjectKeys}
                               />,
@@ -4045,7 +4046,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               hiddenThreads={folder.hiddenThreads}
                               depth={folder.depth}
                               rails={folder.rails} // fork
-                              emoji={folder.emoji} // fork
+                              nodeStyle={folder.nodeStyle} // fork
                               nestedThreads={folder.nestedThreads} // fork
                               ownRail={!folder.collapsed && folder.threads.length > 0} // fork
                               liProps={

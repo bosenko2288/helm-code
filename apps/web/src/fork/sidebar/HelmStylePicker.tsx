@@ -1,9 +1,12 @@
-// fork: a small popover to give a folder or project its own colour and emoji.
+// fork: a small popover to give a folder or project its own colour, emoji or picture.
 import { useGT } from "gt-react";
+import { ImageIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
+import { toastManager } from "../../components/ui/toast";
+import { helmIconFromFile } from "./helmIconFile";
 import { helmLayoutActions, useHelmLayout } from "./helmLayoutActions";
 import { helmStylePicker, useHelmStylePickerTarget } from "./helmStylePickerStore";
 
@@ -48,7 +51,7 @@ const EMOJIS = [
 ] as const;
 
 const PICKER_WIDTH = 248;
-const PICKER_HEIGHT = 250;
+const PICKER_HEIGHT = 300;
 
 export function HelmStylePicker() {
   const target = useHelmStylePickerTarget();
@@ -64,7 +67,20 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
   const layout = useHelmLayout();
   const style = layout.styles?.[props.id];
   const rootRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState("");
+  const pickFile = async (file: File) => {
+    try {
+      const icon = await helmIconFromFile(file);
+      helmLayoutActions.setStyle(props.id, { icon, emoji: null });
+    } catch {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not use that picture`,
+        description: gt`Pick an image file (PNG, JPG, SVG, WebP).`,
+      });
+    }
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes on outside click and Escape, which only the document can report
   useEffect(() => {
@@ -87,7 +103,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
   const applyCustom = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    helmLayoutActions.setStyle(props.id, { emoji: custom });
+    helmLayoutActions.setStyle(props.id, { emoji: custom, icon: null });
     setCustom("");
   };
 
@@ -95,7 +111,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
     <div
       ref={rootRef}
       role="dialog"
-      aria-label={gt`Colour and emoji`}
+      aria-label={gt`Colour, emoji and picture`}
       style={{ left, top, width: PICKER_WIDTH }}
       className="fixed z-50 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg"
     >
@@ -131,7 +147,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
             type="button"
             aria-label={emoji}
             aria-pressed={style?.emoji === emoji}
-            onClick={() => helmLayoutActions.setStyle(props.id, { emoji })}
+            onClick={() => helmLayoutActions.setStyle(props.id, { emoji, icon: null })}
             className={cn(
               "flex size-7 items-center justify-center rounded-md text-base hover:bg-accent",
               style?.emoji === emoji && "bg-accent",
@@ -141,7 +157,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="mb-2 flex items-center gap-2">
         <input
           value={custom}
           onChange={(event) => setCustom(event.target.value)}
@@ -152,12 +168,36 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
         />
         <button
           type="button"
-          onClick={() => helmLayoutActions.setStyle(props.id, { emoji: null })}
+          onClick={() => helmLayoutActions.setStyle(props.id, { emoji: null, icon: null })}
           className="rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent"
         >
-          {gt`No emoji`}
+          {gt`Clear`}
         </button>
       </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label={gt`Picture file`}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void pickFile(file);
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-accent"
+      >
+        {style?.icon ? (
+          <img src={style.icon} alt="" aria-hidden className="size-4 rounded-sm object-contain" />
+        ) : (
+          <ImageIcon aria-hidden className="size-4 text-muted-foreground" />
+        )}
+        {gt`Picture from a file...`}
+      </button>
     </div>
   );
 }
