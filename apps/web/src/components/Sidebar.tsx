@@ -133,7 +133,7 @@ import {
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   countHelmNeedsAction,
-  helmFolderColor,
+  helmNodeColor,
   orderHelmFolderThreads,
   orderThreadsForHelm,
 } from "../fork/sidebar/helmSidebarModel"; // fork
@@ -142,6 +142,8 @@ import {
   hasOpenHelmFolder,
   type HelmFolderRow,
 } from "../fork/sidebar/helmLayoutModel"; // fork
+import { HelmStylePicker } from "../fork/sidebar/HelmStylePicker"; // fork
+import { helmStylePicker } from "../fork/sidebar/helmStylePickerStore"; // fork
 import { HelmCollapseAllButton } from "../fork/sidebar/HelmCollapseAllButton"; // fork
 import { helmLayoutActions, useHelmLayout } from "../fork/sidebar/helmLayoutActions"; // fork
 import { helmDragProps, helmDropProps } from "../fork/sidebar/helmDnd"; // fork
@@ -635,6 +637,9 @@ function useSidebarThreads(input: {
               .map((folder) => folder.group.projectKey),
           ),
         );
+  const threadsByKey = new Map(
+    (shapedFolders ?? []).map((folder) => [folder.group.projectKey, folder.threads] as const),
+  ); // fork
   const helmProjectRows = new Map(
     (helmRows ?? []).flatMap((row) => (row.kind === "project" ? [[row.key, row] as const] : [])),
   );
@@ -665,7 +670,13 @@ function useSidebarThreads(input: {
             hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
             canShowLess: showAll && hidden.length > 0,
             depth: layoutRow?.depth ?? 0, // fork
-            rails: [...(layoutRow?.ancestors ?? []), folder.group.projectKey].map(helmFolderColor), // fork
+            rails: [...(layoutRow?.ancestors ?? []), folder.group.projectKey].map((id) =>
+              helmNodeColor(helmLayout.styles, id),
+            ), // fork
+            emoji: helmLayout.styles?.[folder.group.projectKey]?.emoji, // fork
+            nestedThreads: collapsed // fork
+              ? (layoutRow?.below ?? []).flatMap((key) => threadsByKey.get(key) ?? EMPTY_THREADS)
+              : EMPTY_THREADS,
           };
         });
   type HelmFolderEntry =
@@ -674,6 +685,7 @@ function useSidebarThreads(input: {
         kind: "folder";
         row: HelmFolderRow;
         rails: string[];
+        emoji: string | undefined;
         threads: readonly EnvironmentThreadShell[];
       };
   const mappedByKey = new Map(
@@ -688,9 +700,6 @@ function useSidebarThreads(input: {
             row.kind === "project" && !row.hidden ? mappedByKey.get(row.key) : undefined;
           return folder ? [folder] : [];
         });
-  const threadsByProject = new Map(
-    (shapedFolders ?? []).map((folder) => [folder.group.projectKey, folder.threads] as const),
-  );
   // fork: what the sidebar draws, top to bottom: Helm folders and the projects in them.
   const helmFolderRows =
     helmRows === null
@@ -705,8 +714,9 @@ function useSidebarThreads(input: {
             {
               kind: "folder",
               row,
-              rails: [...row.ancestors, row.id].map(helmFolderColor),
-              threads: row.projectKeys.flatMap((key) => threadsByProject.get(key) ?? EMPTY_THREADS),
+              rails: [...row.ancestors, row.id].map((id) => helmNodeColor(helmLayout.styles, id)),
+              emoji: helmLayout.styles?.[row.id]?.emoji,
+              threads: row.projectKeys.flatMap((key) => threadsByKey.get(key) ?? EMPTY_THREADS),
             },
           ];
         });
@@ -1487,6 +1497,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
+  const helmMenuEnabled = helmSidebar.enabled; // fork
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1509,6 +1520,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
+              ...(helmMenuEnabled ? [{ id: "helm-style", label: gt`Colour and emoji` }] : []), // fork
             ],
             position,
             source,
@@ -1528,6 +1540,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "project-settings":
             openProjectSettings(group);
+            return;
+          case "helm-style": // fork
+            helmStylePicker.open(group.projectKey, position);
             return;
         }
       })();
@@ -3424,6 +3439,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               hasProjects={projectGroups.length > 0}
               helmToggle={
                 <>
+                  <HelmStylePicker />
                   <HelmAttentionBadge />
                   <HelmNewFolderButton />
                   <HelmCollapseAllButton anyOpen={helmAnyOpen} onSetAll={setAllHelmCollapsed} />
@@ -4011,6 +4027,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 key={`helm-folder:${entry.row.id}`}
                                 row={entry.row}
                                 rails={entry.rails}
+                                emoji={entry.emoji}
                                 threads={entry.threads}
                                 projectKeys={helmProjectKeys}
                               />,
@@ -4028,6 +4045,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               hiddenThreads={folder.hiddenThreads}
                               depth={folder.depth}
                               rails={folder.rails} // fork
+                              emoji={folder.emoji} // fork
+                              nestedThreads={folder.nestedThreads} // fork
                               ownRail={!folder.collapsed && folder.threads.length > 0} // fork
                               liProps={
                                 helmFolderRows === null

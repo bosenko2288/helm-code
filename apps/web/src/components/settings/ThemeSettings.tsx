@@ -54,8 +54,10 @@ import {
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
 import { T, useGT, plural, part } from "gt-react";
+import { HELM_THEME } from "../../fork/brand/helmTheme"; // fork
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
+  HELM_THEME, // fork
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,

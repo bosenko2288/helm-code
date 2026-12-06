@@ -18,6 +18,7 @@ import { HELM_DROP_CLASS, helmDragProps, helmDropProps } from "./helmDnd";
 import { helmLayoutActions, useEditingHelmFolderId } from "./helmLayoutActions";
 import type { HelmFolderRow } from "./helmLayoutModel";
 import { HelmRails } from "./HelmRails";
+import { helmStylePicker } from "./helmStylePickerStore";
 
 const DOT_CLASS = {
   attention: "bg-warning",
@@ -30,6 +31,8 @@ export const HelmFolderHeader = memo(function HelmFolderHeader(props: {
   row: HelmFolderRow;
   /** Line colours from the top folder down to this one. */
   rails: readonly string[];
+  /** Own emoji, shown instead of the folder icon. */
+  emoji: string | undefined;
   /** Every chat below this folder, for the closed-folder count and status dot. */
   threads: readonly EnvironmentThreadShell[];
   /** Keys of all projects, so a drop can place projects the layout has not seen yet. */
@@ -81,6 +84,7 @@ export const HelmFolderHeader = memo(function HelmFolderHeader(props: {
         [
           { id: "new-folder", label: gt`New folder inside` },
           { id: "rename", label: gt`Rename` },
+          { id: "style", label: gt`Colour and emoji` },
           { id: "remove", label: gt`Delete folder (projects stay)` },
         ],
         position,
@@ -91,7 +95,8 @@ export const HelmFolderHeader = memo(function HelmFolderHeader(props: {
         else if (clicked === "rename") {
           setDraft(row.name);
           helmLayoutActions.startRename(row.id);
-        } else if (clicked === "remove") helmLayoutActions.remove(row.id);
+        } else if (clicked === "style") helmStylePicker.open(row.id, position);
+        else if (clicked === "remove") helmLayoutActions.remove(row.id);
       });
   };
 
@@ -138,7 +143,14 @@ export const HelmFolderHeader = memo(function HelmFolderHeader(props: {
         style={{ paddingLeft: `calc(var(--sidebar-row-content-inset) + ${row.depth}rem)` }}
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {row.collapsed ? (
+        {props.emoji ? (
+          <span
+            aria-hidden
+            className="flex size-4 shrink-0 items-center justify-center text-sm leading-none"
+          >
+            {props.emoji}
+          </span>
+        ) : row.collapsed ? (
           <FolderIcon aria-hidden className="size-4 shrink-0" style={{ color }} />
         ) : (
           <FolderOpenIcon aria-hidden className="size-4 shrink-0" style={{ color }} />

@@ -81,7 +81,15 @@ export function orderHelmFolderThreads<
 }
 
 /** A stable colour per project, so a folder and its chats share one line colour. */
-export function helmFolderColor(projectKey: string): string {
+/** The colour a node was given, or an automatic one from its id. */
+export function helmNodeColor(
+  styles: Readonly<Record<string, { readonly color?: string }>> | undefined,
+  id: string,
+): string {
+  return styles?.[id]?.color ?? helmFolderColor(id);
+}
+
+function helmFolderColor(projectKey: string): string {
   let hash = 0;
   for (const char of projectKey) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return `hsl(${(hash * 137) % 360} 62% 58%)`;

@@ -11,6 +11,7 @@ import {
   renameHelmFolder,
   serializeHelmLayout,
   setAllHelmFoldersCollapsed,
+  setHelmNodeStyle,
   setHelmFolderCollapsed,
   withAllProjects,
   type HelmLayout,
@@ -336,5 +337,46 @@ describe("closing and opening everything", () => {
     const closed = setAllHelmFoldersCollapsed(layout, true);
     expect(hasOpenHelmFolder(closed)).toBe(false);
     expect(hasOpenHelmFolder(setAllHelmFoldersCollapsed(closed, false))).toBe(true);
+  });
+});
+
+describe("own colour and emoji", () => {
+  const base: HelmLayout = { nodes: [project("p"), folder("f")] };
+
+  it("sets, merges and clears a style, and keeps it across moves and a round trip", () => {
+    const coloured = setHelmNodeStyle(base, "p", { color: "#22c55e" });
+    const both = setHelmNodeStyle(coloured, "p", { emoji: "💼" });
+    expect(both.styles).toEqual({ p: { color: "#22c55e", emoji: "💼" } });
+    expect(parseHelmLayout(serializeHelmLayout(both)).styles).toEqual(both.styles);
+    const moved = moveHelmNode(
+      both,
+      { type: "project", key: "p" },
+      { type: "folder", id: "f" },
+      "inside",
+      ["p"],
+    );
+    expect(moved.styles).toEqual(both.styles);
+    const cleared = setHelmNodeStyle(setHelmNodeStyle(both, "p", { color: null }), "p", {
+      emoji: null,
+    });
+    expect(cleared.styles).toBeUndefined();
+  });
+
+  it("ignores bad colours when reading and drops a folder's style with the folder", () => {
+    const raw = JSON.stringify({
+      nodes: [],
+      styles: { a: { color: "red" }, b: { color: "#112233", emoji: "x" }, c: 5 },
+    });
+    expect(parseHelmLayout(raw).styles).toEqual({ b: { color: "#112233", emoji: "x" } });
+    const styled = setHelmNodeStyle({ nodes: [folder("f")] }, "f", { emoji: "📁" });
+    expect(removeHelmFolder(styled, "f").styles).toBeUndefined();
+  });
+
+  it("lists the projects nested under a project", () => {
+    const layout: HelmLayout = {
+      nodes: [{ type: "project", key: "a", children: [project("b"), project("zz")] }],
+    };
+    const row = flattenHelmLayout(layout, ["a", "b"])[0]!;
+    expect(row.kind === "project" ? row.below : null).toEqual(["b"]);
   });
 });

@@ -18,8 +18,15 @@ export interface HelmLayoutProject {
 
 export type HelmLayoutNode = HelmLayoutFolder | HelmLayoutProject;
 
+/** Own colour (`#rrggbb`) and emoji of a folder (by id) or a project (by key). */
+export interface HelmNodeStyle {
+  readonly color?: string;
+  readonly emoji?: string;
+}
+
 export interface HelmLayout {
   readonly nodes: readonly HelmLayoutNode[];
+  readonly styles?: Readonly<Record<string, HelmNodeStyle>>;
 }
 
 export type HelmNodeRef =
@@ -46,6 +53,27 @@ const isRef = (node: HelmLayoutNode, ref: HelmNodeRef): boolean =>
   (node.type === "folder"
     ? node.id === (ref as { id: string }).id
     : node.key === (ref as { key: string }).key);
+
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+const MAX_EMOJI_LENGTH = 16;
+
+function readStyles(value: unknown): Record<string, HelmNodeStyle> {
+  const out: Record<string, HelmNodeStyle> = {};
+  if (typeof value !== "object" || value === null) return out;
+  for (const [id, raw] of Object.entries(value)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const entry = raw as Record<string, unknown>;
+    const color =
+      typeof entry.color === "string" && COLOR_PATTERN.test(entry.color) ? entry.color : null;
+    const emoji =
+      typeof entry.emoji === "string" && entry.emoji.length > 0
+        ? entry.emoji.slice(0, MAX_EMOJI_LENGTH)
+        : null;
+    if (color === null && emoji === null) continue;
+    out[id] = { ...(color ? { color } : {}), ...(emoji ? { emoji } : {}) };
+  }
+  return out;
+}
 
 /** Reads the stored layout. Anything unreadable is dropped; duplicates keep their first place. */
 export function parseHelmLayout(raw: string | null | undefined): HelmLayout {
@@ -91,11 +119,21 @@ export function parseHelmLayout(raw: string | null | undefined): HelmLayout {
   };
   const root =
     typeof data === "object" && data !== null ? (data as { nodes?: unknown }).nodes : undefined;
-  return { nodes: read(root, 0) };
+  const styleRoot =
+    typeof data === "object" && data !== null ? (data as { styles?: unknown }).styles : undefined;
+  const styles = readStyles(styleRoot);
+  return Object.keys(styles).length > 0
+    ? { nodes: read(root, 0), styles }
+    : { nodes: read(root, 0) };
 }
 
 export function serializeHelmLayout(layout: HelmLayout): string {
-  return JSON.stringify({ v: 1, nodes: layout.nodes });
+  const hasStyles = layout.styles !== undefined && Object.keys(layout.styles).length > 0;
+  return JSON.stringify(
+    hasStyles
+      ? { v: 1, nodes: layout.nodes, styles: layout.styles }
+      : { v: 1, nodes: layout.nodes },
+  );
 }
 
 function collectProjects(nodes: readonly HelmLayoutNode[], into: Set<string>): void {
@@ -112,6 +150,7 @@ export function withAllProjects(layout: HelmLayout, projectKeys: readonly string
   const missing = projectKeys.filter((key) => !placed.has(key));
   if (missing.length === 0) return layout;
   return {
+    ...layout,
     nodes: [...layout.nodes, ...missing.map((key) => ({ type: "project" as const, key }))],
   };
 }
@@ -140,8 +179,9 @@ export function addHelmFolder(
     collapsed: false,
     children: [],
   };
-  if (!folder.parentId) return { nodes: [created, ...layout.nodes] };
+  if (!folder.parentId) return { ...layout, nodes: [created, ...layout.nodes] };
   return {
+    ...layout,
     nodes: mapFolder(layout.nodes, folder.parentId, (parent) => ({
       ...parent,
       collapsed: false,
@@ -153,7 +193,10 @@ export function addHelmFolder(
 export function renameHelmFolder(layout: HelmLayout, id: string, name: string): HelmLayout {
   const trimmed = name.trim();
   if (trimmed.length === 0) return layout;
-  return { nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, name: trimmed })) };
+  return {
+    ...layout,
+    nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, name: trimmed })),
+  };
 }
 
 export function setHelmFolderCollapsed(
@@ -161,7 +204,10 @@ export function setHelmFolderCollapsed(
   id: string,
   collapsed: boolean,
 ): HelmLayout {
-  return { nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, collapsed })) };
+  return {
+    ...layout,
+    nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, collapsed })),
+  };
 }
 
 function mapAllFolders(
@@ -178,7 +224,10 @@ function mapAllFolders(
 
 /** Opens or closes every folder at once. */
 export function setAllHelmFoldersCollapsed(layout: HelmLayout, collapsed: boolean): HelmLayout {
-  return { nodes: mapAllFolders(layout.nodes, (folder) => ({ ...folder, collapsed })) };
+  return {
+    ...layout,
+    nodes: mapAllFolders(layout.nodes, (folder) => ({ ...folder, collapsed })),
+  };
 }
 
 /** True while at least one folder is open. */
@@ -196,7 +245,29 @@ export function removeHelmFolder(layout: HelmLayout, id: string): HelmLayout {
       const children = childrenOf(node);
       return [children.length === 0 ? node : withChildren(node, remove(children))];
     });
-  return { nodes: remove(layout.nodes) };
+  const { [id]: _removed, ...styles } = layout.styles ?? {};
+  const kept = Object.keys(styles).length > 0 ? { styles } : {};
+  return { nodes: remove(layout.nodes), ...kept };
+}
+
+/** Sets or clears the own colour and emoji of a folder (id) or project (key). `null` clears. */
+export function setHelmNodeStyle(
+  layout: HelmLayout,
+  id: string,
+  change: { readonly color?: string | null; readonly emoji?: string | null },
+): HelmLayout {
+  const current = layout.styles?.[id];
+  const color = change.color === undefined ? current?.color : (change.color ?? undefined);
+  const emoji =
+    change.emoji === undefined
+      ? current?.emoji
+      : change.emoji?.trim().slice(0, MAX_EMOJI_LENGTH) || undefined;
+  const { [id]: _old, ...others } = layout.styles ?? {};
+  const styles =
+    color || emoji
+      ? { ...others, [id]: { ...(color ? { color } : {}), ...(emoji ? { emoji } : {}) } }
+      : others;
+  return Object.keys(styles).length > 0 ? { nodes: layout.nodes, styles } : { nodes: layout.nodes };
 }
 
 function findNode(nodes: readonly HelmLayoutNode[], ref: HelmNodeRef): HelmLayoutNode | null {
@@ -271,7 +342,7 @@ export function moveHelmNode(
   if (findNode(childrenOf(node), target)) return layout;
   const without = removeNode(complete.nodes, dragged);
   const inserted = insertNode(without, target, zone, node);
-  return inserted ? { nodes: inserted } : layout;
+  return inserted ? { ...complete, nodes: inserted } : layout;
 }
 
 /** Moves a node to the end of the top level. */
@@ -283,7 +354,7 @@ export function moveHelmNodeToRoot(
   const complete = withAllProjects(layout, projectKeys);
   const node = findNode(complete.nodes, dragged);
   if (!node) return layout;
-  return { nodes: [...removeNode(complete.nodes, dragged), node] };
+  return { ...complete, nodes: [...removeNode(complete.nodes, dragged), node] };
 }
 
 function isRefEqual(a: HelmNodeRef, b: HelmNodeRef): boolean {
@@ -315,6 +386,8 @@ export interface HelmProjectRow {
   readonly depth: number;
   readonly ancestors: readonly string[];
   readonly hidden: boolean;
+  /** Keys of the projects nested under this one, at any depth. */
+  readonly below: readonly string[];
 }
 
 export type HelmRow = HelmFolderRow | HelmProjectRow;
@@ -353,8 +426,15 @@ export function flattenHelmLayout(
           walk(childrenOf(node), depth, ancestors, hidden);
           continue;
         }
-        rows.push({ kind: "project", key: node.key, depth, ancestors, hidden });
         const below = childrenOf(node);
+        rows.push({
+          kind: "project",
+          key: node.key,
+          depth,
+          ancestors,
+          hidden,
+          below: subtreeProjects(below, known),
+        });
         const closed =
           closedProjects?.has(node.key) === true &&
           !(keepOpen && subtreeProjects(below, known).some((key) => keepOpen.has(key)));

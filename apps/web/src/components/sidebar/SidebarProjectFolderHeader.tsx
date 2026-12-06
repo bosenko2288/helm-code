@@ -49,6 +49,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   depth?: number;
   /** fork: line colours from the top folder down to this one. */
   rails?: readonly string[];
+  /** fork: own emoji, shown instead of the project icon. */
+  emoji?: string | undefined;
+  /** fork: chats of projects nested below, counted while this project is closed. */
+  nestedThreads?: readonly EnvironmentThreadShell[] | undefined;
   /** fork: draw this folder's own line (it is open and has chats or nested folders). */
   ownRail?: boolean;
   /** fork: drag-and-drop handlers for moving the project between Helm folders. */
@@ -66,10 +70,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const { group, collapsed, hiddenThreads } = props;
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const hasHiddenThreads = hiddenThreads.length > 0;
+  const summaryThreads = props.nestedThreads?.length // fork
+    ? [...hiddenThreads, ...props.nestedThreads]
+    : hiddenThreads;
+  const hasHiddenThreads = summaryThreads.length > 0;
   const dot = hasHiddenThreads
     ? resolveSidebarFolderDot(
-        hiddenThreads.map((thread) => ({
+        summaryThreads.map((thread) => ({
           ...thread,
           lastVisitedAt: resolveThreadLastVisitedAt(
             thread.lastVisitedAt,
@@ -80,7 +87,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         })),
       )
     : null;
-  const hasCount = collapsed && hiddenThreads.length > 0;
+  const hasCount = collapsed && summaryThreads.length > 0;
   return (
     <li
       data-testid="sidebar-project-folder"
@@ -118,11 +125,20 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         }
         className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ProjectFavicon
-          project={group}
-          fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
-          className="size-4 shrink-0"
-        />
+        {props.emoji ? (
+          <span
+            aria-hidden
+            className="flex size-4 shrink-0 items-center justify-center text-sm leading-none"
+          >
+            {props.emoji}
+          </span>
+        ) : (
+          <ProjectFavicon
+            project={group}
+            fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
+            className="size-4 shrink-0"
+          />
+        )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90">
           {group.displayName}
         </span>
@@ -141,7 +157,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         >
           {hasCount ? (
             <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {hiddenThreads.length}
+              {summaryThreads.length}
             </span>
           ) : null}
         </span>

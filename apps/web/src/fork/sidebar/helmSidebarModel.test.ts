@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   countHelmNeedsAction,
-  helmFolderColor,
+  helmNodeColor,
   orderHelmFolderThreads,
   orderThreadsForHelm,
   resolveHelmThreadBand,
@@ -126,10 +126,12 @@ describe("orderHelmFolderThreads", () => {
   });
 });
 
-describe("helmFolderColor", () => {
+describe("helmNodeColor", () => {
   it("keeps a colour the same between calls", () => {
-    expect(helmFolderColor("env:project-1")).toBe(helmFolderColor("env:project-1"));
-    expect(helmFolderColor("env:project-1")).toMatch(/^hsl\(\d+ 62% 58%\)$/);
+    expect(helmNodeColor(undefined, "env:project-1")).toBe(
+      helmNodeColor(undefined, "env:project-1"),
+    );
+    expect(helmNodeColor(undefined, "env:project-1")).toMatch(/^hsl\(\d+ 62% 58%\)$/);
   });
 });
 
@@ -142,5 +144,12 @@ describe("countHelmNeedsAction", () => {
       thread("d", { hasPendingUserInput: true }),
     ];
     expect(countHelmNeedsAction(threads)).toBe(2);
+  });
+});
+
+describe("helmNodeColor with a chosen colour", () => {
+  it("prefers the colour set for the node", () => {
+    expect(helmNodeColor({ a: { color: "#ff0000" } }, "a")).toBe("#ff0000");
+    expect(helmNodeColor({ a: {} }, "a")).toMatch(/^hsl\(/);
   });
 });
