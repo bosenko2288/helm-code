@@ -3,12 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   addHelmFolder,
   flattenHelmLayout,
+  hasOpenHelmFolder,
   moveHelmNode,
   moveHelmNodeToRoot,
   parseHelmLayout,
   removeHelmFolder,
   renameHelmFolder,
   serializeHelmLayout,
+  setAllHelmFoldersCollapsed,
   setHelmFolderCollapsed,
   withAllProjects,
   type HelmLayout,
@@ -302,5 +304,37 @@ describe("projects inside projects", () => {
     expect(
       flattenHelmLayout(layout, ["b"]).map((row) => (row.kind === "project" ? row.key : "")),
     ).toEqual(["b"]);
+  });
+});
+
+describe("closing and opening everything", () => {
+  const keys = ["a", "b", "c"];
+
+  it("hides projects nested under a closed project, unless the open chat is among them", () => {
+    const layout: HelmLayout = {
+      nodes: [{ type: "project", key: "a", children: [project("b")] }, project("c")],
+    };
+    const hiddenOf = (rows: ReturnType<typeof flattenHelmLayout>) =>
+      rows.map((row) => (row.kind === "project" ? `${row.key}:${row.hidden}` : ""));
+    expect(hiddenOf(flattenHelmLayout(layout, keys, undefined, new Set(["a"])))).toEqual([
+      "a:false",
+      "b:true",
+      "c:false",
+    ]);
+    expect(hiddenOf(flattenHelmLayout(layout, keys, new Set(["b"]), new Set(["a"])))).toEqual([
+      "a:false",
+      "b:false",
+      "c:false",
+    ]);
+  });
+
+  it("closes every folder, nested ones too, and reports whether any is open", () => {
+    const layout: HelmLayout = {
+      nodes: [folder("f", [{ type: "project", key: "a", children: [folder("g")] }])],
+    };
+    expect(hasOpenHelmFolder(layout)).toBe(true);
+    const closed = setAllHelmFoldersCollapsed(layout, true);
+    expect(hasOpenHelmFolder(closed)).toBe(false);
+    expect(hasOpenHelmFolder(setAllHelmFoldersCollapsed(closed, false))).toBe(true);
   });
 });

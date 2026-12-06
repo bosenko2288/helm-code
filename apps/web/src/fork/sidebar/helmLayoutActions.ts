@@ -15,6 +15,7 @@ import {
   removeHelmFolder,
   renameHelmFolder,
   serializeHelmLayout,
+  setAllHelmFoldersCollapsed,
   setHelmFolderCollapsed,
   type HelmDropZone,
   type HelmLayout,
@@ -71,6 +72,8 @@ export const helmLayoutActions = {
   remove: (id: string) => edit((layout) => removeHelmFolder(layout, id)),
   setCollapsed: (id: string, collapsed: boolean) =>
     edit((layout) => setHelmFolderCollapsed(layout, id, collapsed)),
+  setAllCollapsed: (collapsed: boolean) =>
+    edit((layout) => setAllHelmFoldersCollapsed(layout, collapsed)),
   drop: (
     dragged: HelmNodeRef,
     target: HelmNodeRef,

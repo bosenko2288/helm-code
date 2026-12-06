@@ -164,6 +164,30 @@ export function setHelmFolderCollapsed(
   return { nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, collapsed })) };
 }
 
+function mapAllFolders(
+  nodes: readonly HelmLayoutNode[],
+  update: (folder: HelmLayoutFolder) => HelmLayoutFolder,
+): HelmLayoutNode[] {
+  return nodes.map((node) => {
+    const children = childrenOf(node);
+    const inner = children.length === 0 ? children : mapAllFolders(children, update);
+    const next = withChildren(node, inner);
+    return next.type === "folder" ? update(next) : next;
+  });
+}
+
+/** Opens or closes every folder at once. */
+export function setAllHelmFoldersCollapsed(layout: HelmLayout, collapsed: boolean): HelmLayout {
+  return { nodes: mapAllFolders(layout.nodes, (folder) => ({ ...folder, collapsed })) };
+}
+
+/** True while at least one folder is open. */
+export function hasOpenHelmFolder(layout: HelmLayout): boolean {
+  const walk = (nodes: readonly HelmLayoutNode[]): boolean =>
+    nodes.some((node) => (node.type === "folder" && !node.collapsed) || walk(childrenOf(node)));
+  return walk(layout.nodes);
+}
+
 /** Removes a folder; what it held moves up to where the folder was. */
 export function removeHelmFolder(layout: HelmLayout, id: string): HelmLayout {
   const remove = (nodes: readonly HelmLayoutNode[]): HelmLayoutNode[] =>
@@ -305,12 +329,14 @@ function subtreeProjects(nodes: readonly HelmLayoutNode[], known: ReadonlySet<st
 /**
  * The layout as one list of rows in drawing order. Unplaced projects follow at the top level;
  * projects the layout names but the app no longer has are skipped. `keepOpen` names projects
- * (the one holding the open chat) whose folders must show even when closed.
+ * (the one holding the open chat) whose folders must show even when closed; `closedProjects`
+ * names projects whose nested projects are hidden.
  */
 export function flattenHelmLayout(
   layout: HelmLayout,
   projectKeys: readonly string[],
   keepOpen?: ReadonlySet<string>,
+  closedProjects?: ReadonlySet<string>,
 ): HelmRow[] {
   const known = new Set(projectKeys);
   const nodes = withAllProjects(layout, projectKeys).nodes;
@@ -328,7 +354,11 @@ export function flattenHelmLayout(
           continue;
         }
         rows.push({ kind: "project", key: node.key, depth, ancestors, hidden });
-        walk(childrenOf(node), depth + 1, [...ancestors, node.key], hidden);
+        const below = childrenOf(node);
+        const closed =
+          closedProjects?.has(node.key) === true &&
+          !(keepOpen && subtreeProjects(below, known).some((key) => keepOpen.has(key)));
+        walk(below, depth + 1, [...ancestors, node.key], hidden || closed);
         continue;
       }
       const keys = subtreeProjects(node.children, known);

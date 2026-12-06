@@ -137,8 +137,13 @@ import {
   orderHelmFolderThreads,
   orderThreadsForHelm,
 } from "../fork/sidebar/helmSidebarModel"; // fork
-import { flattenHelmLayout, type HelmFolderRow } from "../fork/sidebar/helmLayoutModel"; // fork
-import { useHelmLayout } from "../fork/sidebar/helmLayoutActions"; // fork
+import {
+  flattenHelmLayout,
+  hasOpenHelmFolder,
+  type HelmFolderRow,
+} from "../fork/sidebar/helmLayoutModel"; // fork
+import { HelmCollapseAllButton } from "../fork/sidebar/HelmCollapseAllButton"; // fork
+import { helmLayoutActions, useHelmLayout } from "../fork/sidebar/helmLayoutActions"; // fork
 import { helmDragProps, helmDropProps } from "../fork/sidebar/helmDnd"; // fork
 import { HelmFolderHeader } from "../fork/sidebar/HelmFolderHeader"; // fork
 import { HelmRootDropZone } from "../fork/sidebar/HelmRootDropZone"; // fork
@@ -618,6 +623,17 @@ function useSidebarThreads(input: {
               )
               .map((folder) => folder.group.projectKey),
           ),
+          new Set(
+            shapedFolders
+              .filter(
+                (folder) =>
+                  !resolveProjectExpanded(
+                    projectExpandedById,
+                    sidebarFolderExpansionKeys(folder.group),
+                  ),
+              )
+              .map((folder) => folder.group.projectKey),
+          ),
         );
   const helmProjectRows = new Map(
     (helmRows ?? []).flatMap((row) => (row.kind === "project" ? [[row.key, row] as const] : [])),
@@ -742,6 +758,20 @@ function useSidebarThreads(input: {
     projectFolders,
     helmFolderRows, // fork
     helmProjectKeys, // fork
+    helmAnyOpen:
+      helm.enabled &&
+      shapedFolders !== null &&
+      (hasOpenHelmFolder(helmLayout) ||
+        shapedFolders.some((folder) =>
+          resolveProjectExpanded(projectExpandedById, sidebarFolderExpansionKeys(folder.group)),
+        )), // fork
+    setAllHelmCollapsed: (collapsed: boolean) => {
+      helmLayoutActions.setAllCollapsed(collapsed);
+      setProjectExpanded(
+        (shapedFolders ?? []).flatMap((folder) => sidebarFolderExpansionKeys(folder.group)),
+        !collapsed,
+      );
+    }, // fork
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
       setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
@@ -1529,6 +1559,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectFolders,
     helmFolderRows, // fork
     helmProjectKeys, // fork
+    helmAnyOpen, // fork
+    setAllHelmCollapsed, // fork
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -3394,6 +3426,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 <>
                   <HelmAttentionBadge />
                   <HelmNewFolderButton />
+                  <HelmCollapseAllButton anyOpen={helmAnyOpen} onSetAll={setAllHelmCollapsed} />
                   <HelmAllChatsButton />
                 </>
               } // fork
