@@ -76,8 +76,12 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
-      style={props.depth ? { marginLeft: `${props.depth * 0.75}rem` } : undefined}
+      className={cn(
+        "group/project-folder relative mt-2 list-none first:mt-0",
+        // fork: nested folders are indented and carry a guide line.
+        (props.depth ?? 0) > 0 &&
+          "border-s border-sidebar-foreground/20 " + (props.depth === 1 ? "ms-4" : "ms-8"),
+      )}
     >
       <button
         type="button"

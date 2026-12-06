@@ -3746,6 +3746,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       section: SidebarSection,
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
+                      folderDepth?: number, // fork
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -3771,6 +3772,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          folderDepth={folderDepth} // fork
                           layout={rowLayout}
                           navigationParent={
                             folderRow ??
@@ -3895,7 +3897,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           for (const thread of folder.threads) {
-                            items.push(renderThreadRow(thread, "active", folderRow));
+                            items.push(renderThreadRow(thread, "active", folderRow, folder.depth));
                           }
                           if (showMore || folder.canShowLess) {
                             items.push(
@@ -4004,6 +4006,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
+                          if (helmSidebar.enabled) break; // fork: no Settled in the Helm sidebar
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"
@@ -4023,6 +4026,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-placeholder":
+                          if (helmSidebar.enabled) break; // fork
                           items.push(
                             <SidebarSectionPlaceholder
                               key="settled-placeholder"

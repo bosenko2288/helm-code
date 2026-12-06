@@ -670,6 +670,8 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline";
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
+  /** fork: nesting level of the folder this row sits in (Helm sidebar); 0 or unset is top level. */
+  folderDepth?: number | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1772,6 +1774,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 inFolder && "ps-9",
+                // fork: nested Helm folders indent their rows and draw a guide line.
+                (props.folderDepth ?? 0) > 0 &&
+                  "border-s border-sidebar-foreground/20 " +
+                    (props.folderDepth === 1 ? "ms-4" : "ms-8"),
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
