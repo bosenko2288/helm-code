@@ -11,6 +11,9 @@ const WAIT_MS = 2500;
 const usable = (url: string | null): url is string =>
   url !== null && url.length > 0 && !isProjectFaviconFallbackUrl(url);
 
+/** What the last look at each project saw, to say why nothing was found. */
+export const helmFaviconReport: string[] = [];
+
 function faviconOf(project: HelmStylePickerProject): Promise<string | null> {
   const atom = projectFaviconUrlAtom({
     environmentId: project.environmentId,
@@ -23,6 +26,9 @@ function faviconOf(project: HelmStylePickerProject): Promise<string | null> {
     const finish = (url: string | null) => {
       if (finished) return;
       finished = true;
+      helmFaviconReport.push(
+        `${project.workspaceRoot}: ${url === null ? "nothing" : url.slice(0, 30)}`,
+      );
       clearTimeout(timer);
       unsubscribe?.();
       resolve(usable(url) ? url : null);
@@ -43,6 +49,7 @@ function faviconOf(project: HelmStylePickerProject): Promise<string | null> {
 export async function findHelmProjectFavicon(
   projects: readonly HelmStylePickerProject[],
 ): Promise<string | null> {
+  helmFaviconReport.length = 0;
   for (const project of projects) {
     const url = await faviconOf(project);
     if (url !== null) return url;

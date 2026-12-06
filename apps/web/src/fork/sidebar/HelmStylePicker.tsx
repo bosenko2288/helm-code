@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
 import { toastManager } from "../../components/ui/toast";
-import { findHelmProjectFavicon } from "./helmFavicon";
+import { findHelmProjectFavicon, helmFaviconReport } from "./helmFavicon";
 import { helmFileFromUrl } from "./helmIconFile";
 import { HelmNodeGlyph } from "./HelmNodeGlyph";
 import { useHelmPictureFromFile } from "./helmPicture";
@@ -92,7 +92,7 @@ function PickerBody(props: {
       toastManager.add({
         type: "info",
         title: gt`This project has no favicon`,
-        description: gt`Use a picture file instead.`,
+        description: `${gt`Use a picture file instead.`} (${helmFaviconReport.join("; ")})`,
       });
       return;
     }
