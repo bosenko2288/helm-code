@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  addHelmFolder,
+  flattenHelmLayout,
+  moveHelmNode,
+  moveHelmNodeToRoot,
+  parseHelmLayout,
+  removeHelmFolder,
+  renameHelmFolder,
+  serializeHelmLayout,
+  setHelmFolderCollapsed,
+  withAllProjects,
+  type HelmLayout,
+} from "./helmLayoutModel";
+
+const project = (key: string) => ({ type: "project" as const, key });
+const folder = (id: string, children: HelmLayout["nodes"] = [], collapsed = false, name = id) => ({
+  type: "folder" as const,
+  id,
+  name,
+  collapsed,
+  children,
+});
+
+const shape = (layout: HelmLayout): unknown =>
+  layout.nodes.map(function walk(node): unknown {
+    return node.type === "project" ? node.key : { [node.id]: node.children.map(walk) };
+  });
+
+describe("parseHelmLayout / serializeHelmLayout", () => {
+  it("round-trips a layout", () => {
+    const layout: HelmLayout = {
+      nodes: [folder("a", [project("p1"), folder("b", [project("p2")])])],
+    };
+    expect(parseHelmLayout(serializeHelmLayout(layout))).toEqual(layout);
+  });
+
+  it("returns an empty layout for missing or broken input", () => {
+    expect(parseHelmLayout("").nodes).toEqual([]);
+    expect(parseHelmLayout(null).nodes).toEqual([]);
+    expect(parseHelmLayout("{not json").nodes).toEqual([]);
+    expect(parseHelmLayout('{"nodes":"x"}').nodes).toEqual([]);
+  });
+
+  it("drops duplicate projects and folders, keeping the first", () => {
+    const raw = JSON.stringify({
+      nodes: [
+        { type: "project", key: "p" },
+        { type: "folder", id: "f", name: "F", children: [{ type: "project", key: "p" }] },
+        { type: "folder", id: "f", name: "again", children: [] },
+        { type: "weird" },
+        7,
+      ],
+    });
+    expect(shape(parseHelmLayout(raw))).toEqual(["p", { f: [] }]);
+  });
+});
+
+describe("folder edits", () => {
+  it("adds a folder first at the top or inside a parent", () => {
+    const base: HelmLayout = { nodes: [folder("a", [project("p")])] };
+    expect(shape(addHelmFolder(base, { id: "n", name: "N" }))).toEqual([{ n: [] }, { a: ["p"] }]);
+    expect(shape(addHelmFolder(base, { id: "n", name: "N", parentId: "a" }))).toEqual([
+      { a: [{ n: [] }, "p"] },
+    ]);
+  });
+
+  it("renames, ignoring an empty name", () => {
+    const base: HelmLayout = { nodes: [folder("a")] };
+    expect((renameHelmFolder(base, "a", "  Work ").nodes[0] as { name: string }).name).toBe("Work");
+    expect(renameHelmFolder(base, "a", "   ")).toBe(base);
+  });
+
+  it("removes a folder and moves its content up in place", () => {
+    const base: HelmLayout = {
+      nodes: [project("x"), folder("a", [project("p"), folder("b", [project("q")])]), project("y")],
+    };
+    expect(shape(removeHelmFolder(base, "a"))).toEqual(["x", "p", { b: ["q"] }, "y"]);
+  });
+
+  it("opens and closes a folder", () => {
+    const base: HelmLayout = { nodes: [folder("a", [folder("b")])] };
+    const closed = setHelmFolderCollapsed(base, "b", true);
+    expect(
+      flattenHelmLayout(closed, []).find((row) => row.kind === "folder" && row.id === "b"),
+    ).toMatchObject({
+      collapsed: true,
+    });
+  });
+});
+
+describe("moveHelmNode", () => {
+  const keys = ["p1", "p2", "p3"];
+  const base: HelmLayout = { nodes: [folder("a", [project("p1")]), project("p2"), project("p3")] };
+
+  it("moves a project into a folder", () => {
+    const moved = moveHelmNode(
+      base,
+      { type: "project", key: "p2" },
+      { type: "folder", id: "a" },
+      "inside",
+      keys,
+    );
+    expect(shape(moved)).toEqual([{ a: ["p1", "p2"] }, "p3"]);
+  });
+
+  it("moves a project before and after another", () => {
+    const before = moveHelmNode(
+      base,
+      { type: "project", key: "p3" },
+      { type: "project", key: "p1" },
+      "before",
+      keys,
+    );
+    expect(shape(before)).toEqual([{ a: ["p3", "p1"] }, "p2"]);
+    const after = moveHelmNode(
+      base,
+      { type: "project", key: "p1" },
+      { type: "project", key: "p2" },
+      "after",
+      keys,
+    );
+    expect(shape(after)).toEqual([{ a: [] }, "p2", "p1", "p3"]);
+  });
+
+  it("places a project the layout has not seen yet", () => {
+    const moved = moveHelmNode(
+      { nodes: [folder("a")] },
+      { type: "project", key: "new" },
+      { type: "folder", id: "a" },
+      "inside",
+      ["new"],
+    );
+    expect(shape(moved)).toEqual([{ a: ["new"] }]);
+  });
+
+  it("moves a folder with its content and refuses to move it into itself", () => {
+    const nested: HelmLayout = { nodes: [folder("a", [folder("b", [project("p")])]), folder("c")] };
+    const moved = moveHelmNode(
+      nested,
+      { type: "folder", id: "a" },
+      { type: "folder", id: "c" },
+      "inside",
+      ["p"],
+    );
+    expect(shape(moved)).toEqual([{ c: [{ a: [{ b: ["p"] }] }] }]);
+    const refused = moveHelmNode(
+      nested,
+      { type: "folder", id: "a" },
+      { type: "folder", id: "b" },
+      "inside",
+      ["p"],
+    );
+    expect(refused).toBe(nested);
+    const same = moveHelmNode(
+      nested,
+      { type: "folder", id: "a" },
+      { type: "folder", id: "a" },
+      "before",
+      ["p"],
+    );
+    expect(same).toBe(nested);
+  });
+
+  it("will not drop inside a project", () => {
+    const refused = moveHelmNode(
+      base,
+      { type: "project", key: "p2" },
+      { type: "project", key: "p3" },
+      "inside",
+      keys,
+    );
+    expect(refused).toBe(base);
+  });
+
+  it("moves a node to the end of the top level", () => {
+    const moved = moveHelmNodeToRoot(base, { type: "project", key: "p1" }, keys);
+    expect(shape(moved)).toEqual([{ a: [] }, "p2", "p3", "p1"]);
+  });
+});
+
+describe("withAllProjects", () => {
+  it("appends projects that have no place yet", () => {
+    const layout: HelmLayout = { nodes: [folder("a", [project("p1")])] };
+    expect(shape(withAllProjects(layout, ["p1", "p2", "p3"]))).toEqual([{ a: ["p1"] }, "p2", "p3"]);
+    expect(withAllProjects(layout, ["p1"])).toBe(layout);
+  });
+});
+
+describe("flattenHelmLayout", () => {
+  const layout: HelmLayout = {
+    nodes: [
+      folder("a", [project("p1"), folder("b", [project("p2")])], false, "Zarina"),
+      project("p3"),
+    ],
+  };
+
+  it("lists rows in drawing order with depth and ancestors", () => {
+    const rows = flattenHelmLayout(layout, ["p1", "p2", "p3", "p4"]);
+    expect(
+      rows.map((row) => [
+        row.kind,
+        row.kind === "folder" ? row.id : row.key,
+        row.depth,
+        row.ancestors.join(">"),
+        row.hidden,
+      ]),
+    ).toEqual([
+      ["folder", "a", 0, "", false],
+      ["project", "p1", 1, "a", false],
+      ["folder", "b", 1, "a", false],
+      ["project", "p2", 2, "a>b", false],
+      ["project", "p3", 0, "", false],
+      ["project", "p4", 0, "", false],
+    ]);
+  });
+
+  it("skips projects the app no longer has", () => {
+    const rows = flattenHelmLayout(layout, ["p3"]);
+    expect(rows.map((row) => (row.kind === "folder" ? row.id : row.key))).toEqual(["a", "b", "p3"]);
+  });
+
+  it("hides what sits under a closed folder and tells the folder what it holds", () => {
+    const closed = setHelmFolderCollapsed(layout, "a", true);
+    const rows = flattenHelmLayout(closed, ["p1", "p2", "p3"]);
+    expect(
+      rows.filter((row) => !row.hidden).map((row) => (row.kind === "folder" ? row.id : row.key)),
+    ).toEqual(["a", "p3"]);
+    expect(rows[0]).toMatchObject({ kind: "folder", collapsed: true, projectKeys: ["p1", "p2"] });
+  });
+
+  it("keeps the folders of a project that must stay in view open", () => {
+    const closed = setHelmFolderCollapsed(setHelmFolderCollapsed(layout, "a", true), "b", true);
+    const rows = flattenHelmLayout(closed, ["p1", "p2", "p3"], new Set(["p2"]));
+    expect(
+      rows.filter((row) => !row.hidden).map((row) => (row.kind === "folder" ? row.id : row.key)),
+    ).toEqual(["a", "p1", "b", "p2", "p3"]);
+  });
+
+  it("marks a folder with nothing in it", () => {
+    const rows = flattenHelmLayout({ nodes: [folder("empty")] }, []);
+    expect(rows[0]).toMatchObject({ kind: "folder", hasChildren: false, projectKeys: [] });
+  });
+});

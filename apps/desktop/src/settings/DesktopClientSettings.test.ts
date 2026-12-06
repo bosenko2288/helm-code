@@ -62,6 +62,7 @@ const clientSettings: ClientSettings = {
   boringSidebarMultilineRows: false,
   helmSidebarEnabled: true,
   helmSidebarAllChats: false,
+  helmSidebarLayout: "",
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
   threadDetailsOrder: [],

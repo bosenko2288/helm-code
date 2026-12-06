@@ -132,13 +132,17 @@ import {
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
-  collapseHelmFolders,
   countHelmNeedsAction,
-  helmFolderRails,
+  helmFolderColor,
+  orderHelmFolderThreads,
   orderThreadsForHelm,
-  plainHelmFolders,
-  shapeHelmFolders,
 } from "../fork/sidebar/helmSidebarModel"; // fork
+import { flattenHelmLayout, type HelmFolderRow } from "../fork/sidebar/helmLayoutModel"; // fork
+import { useHelmLayout } from "../fork/sidebar/helmLayoutActions"; // fork
+import { helmDragProps, helmDropProps } from "../fork/sidebar/helmDnd"; // fork
+import { HelmFolderHeader } from "../fork/sidebar/HelmFolderHeader"; // fork
+import { HelmRootDropZone } from "../fork/sidebar/HelmRootDropZone"; // fork
+import { HelmNewFolderButton } from "../fork/sidebar/HelmNewFolderButton"; // fork
 import { useHelmSidebar } from "../fork/sidebar/useHelmSidebar"; // fork
 import { HelmAllChatsButton } from "../fork/sidebar/HelmAllChatsButton"; // fork
 import { HelmAttentionBadge } from "../fork/sidebar/HelmAttentionBadge"; // fork
@@ -372,6 +376,7 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+const EMPTY_KEYS: readonly string[] = []; // fork
 // fork: lookup that supports no environment, so partitionThreadList never settles a thread.
 const NO_SETTLEMENT_ENVIRONMENTS: ReadonlyMap<EnvironmentId, EnvironmentServerConfig> = new Map();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
@@ -497,6 +502,7 @@ function useSidebarThreads(input: {
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const helm = useHelmSidebar(); // fork
+  const helmLayout = useHelmLayout(); // fork
   // fork: Helm orders Working threads itself, so they stay in the active list.
   const workingShelfEnabled =
     useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
@@ -590,17 +596,32 @@ function useSidebarThreads(input: {
     folderGroups === null
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty);
-  // fork: nest folders by path and order their threads by state; stock layout when Helm is off.
+  // fork: order each project's chats by state; the Helm layout then places projects in free folders.
   const shapedFolders =
     groupedFolders === null
       ? null
       : helm.enabled
-        ? shapeHelmFolders<EnvironmentThreadShell, (typeof groupedFolders)[number]>(
-            groupedFolders,
-            helm.visitedAt,
-          )
-        : plainHelmFolders<EnvironmentThreadShell, (typeof groupedFolders)[number]>(groupedFolders);
-  const helmRails = shapedFolders === null ? null : helmFolderRails(shapedFolders); // fork
+        ? orderHelmFolderThreads(groupedFolders, helm.visitedAt)
+        : groupedFolders;
+  const helmProjectKeys =
+    shapedFolders === null ? EMPTY_KEYS : shapedFolders.map((folder) => folder.group.projectKey);
+  const helmRows =
+    shapedFolders === null || !helm.enabled
+      ? null
+      : flattenHelmLayout(
+          helmLayout,
+          helmProjectKeys,
+          new Set(
+            shapedFolders
+              .filter((folder) =>
+                folder.threads.some((thread) => threadShellKey(thread) === routeRowThreadKey),
+              )
+              .map((folder) => folder.group.projectKey),
+          ),
+        );
+  const helmProjectRows = new Map(
+    (helmRows ?? []).flatMap((row) => (row.kind === "project" ? [[row.key, row] as const] : [])),
+  );
   const mappedFolders =
     shapedFolders === null
       ? null
@@ -615,6 +636,7 @@ function useSidebarThreads(input: {
           const tail = folder.threads.slice(previewCount);
           const hidden = tail.filter((thread) => threadShellKey(thread) !== routeRowThreadKey);
           const listsAll = showAll || hidden.length === 0;
+          const layoutRow = helmProjectRows.get(folder.group.projectKey); // fork
           return {
             group: folder.group,
             collapsed,
@@ -626,19 +648,52 @@ function useSidebarThreads(input: {
                 ],
             hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
             canShowLess: showAll && hidden.length > 0,
-            depth: folder.depth, // fork
-            parentKey: folder.parentKey, // fork
-            rails: helmRails?.get(folder.group.projectKey) ?? [], // fork
+            depth: layoutRow?.depth ?? 0, // fork
+            rails: [...(layoutRow?.ancestors ?? []), folder.group.projectKey].map(helmFolderColor), // fork
           };
         });
-  // fork: folders under a closed folder are not drawn; the closed one counts their chats.
+  type HelmFolderEntry =
+    | { kind: "project"; folder: NonNullable<typeof mappedFolders>[number] }
+    | {
+        kind: "folder";
+        row: HelmFolderRow;
+        rails: string[];
+        threads: readonly EnvironmentThreadShell[];
+      };
+  const mappedByKey = new Map(
+    (mappedFolders ?? []).map((folder) => [folder.group.projectKey, folder] as const),
+  );
+  // fork: in Helm mode the layout decides the order, and projects under a closed folder are not drawn.
   const projectFolders =
-    mappedFolders === null || !helm.enabled
+    mappedFolders === null || helmRows === null
       ? mappedFolders
-      : collapseHelmFolders(
-          mappedFolders,
-          (thread: EnvironmentThreadShell) => threadShellKey(thread) === routeRowThreadKey,
-        );
+      : helmRows.flatMap((row) => {
+          const folder =
+            row.kind === "project" && !row.hidden ? mappedByKey.get(row.key) : undefined;
+          return folder ? [folder] : [];
+        });
+  const threadsByProject = new Map(
+    (shapedFolders ?? []).map((folder) => [folder.group.projectKey, folder.threads] as const),
+  );
+  // fork: what the sidebar draws, top to bottom: Helm folders and the projects in them.
+  const helmFolderRows =
+    helmRows === null
+      ? null
+      : helmRows.flatMap((row): HelmFolderEntry[] => {
+          if (row.hidden) return [];
+          if (row.kind === "project") {
+            const folder = mappedByKey.get(row.key);
+            return folder ? [{ kind: "project", folder }] : [];
+          }
+          return [
+            {
+              kind: "folder",
+              row,
+              rails: [...row.ancestors, row.id].map(helmFolderColor),
+              threads: row.projectKeys.flatMap((key) => threadsByProject.get(key) ?? EMPTY_THREADS),
+            },
+          ];
+        });
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
@@ -685,6 +740,8 @@ function useSidebarThreads(input: {
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     projectFolders,
+    helmFolderRows, // fork
+    helmProjectKeys, // fork
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
       setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
@@ -1470,6 +1527,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    helmFolderRows, // fork
+    helmProjectKeys, // fork
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -1501,7 +1560,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      helmSidebar.enabled
+        ? !group.archived // fork: every project shows, so it can be placed and started from
+        : scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
   // Ranked across environments as the palette ranks them, so one
@@ -3332,6 +3393,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               helmToggle={
                 <>
                   <HelmAttentionBadge />
+                  <HelmNewFolderButton />
                   <HelmAllChatsButton />
                 </>
               } // fork
@@ -3906,7 +3968,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
-                        for (const folder of projectFolders) {
+                        const folderEntries =
+                          helmFolderRows ??
+                          projectFolders.map((folder) => ({ kind: "project" as const, folder }));
+                        for (const entry of folderEntries) {
+                          if (entry.kind === "folder") {
+                            items.push(
+                              <HelmFolderHeader
+                                key={`helm-folder:${entry.row.id}`}
+                                row={entry.row}
+                                rails={entry.rails}
+                                threads={entry.threads}
+                                projectKeys={helmProjectKeys}
+                              />,
+                            );
+                            continue;
+                          }
+                          const folder = entry.folder;
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
                           items.push(
@@ -3917,12 +3995,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               hiddenThreads={folder.hiddenThreads}
                               depth={folder.depth}
                               rails={folder.rails} // fork
-                              ownRail={
-                                !folder.collapsed &&
-                                (folder.threads.length > 0 ||
-                                  projectFolders.some(
-                                    (other) => other.parentKey === folder.group.projectKey,
-                                  ))
+                              ownRail={!folder.collapsed && folder.threads.length > 0} // fork
+                              liProps={
+                                helmFolderRows === null
+                                  ? undefined
+                                  : {
+                                      ...helmDragProps({
+                                        type: "project",
+                                        key: folder.group.projectKey,
+                                      }),
+                                      ...helmDropProps(
+                                        {
+                                          kind: "project",
+                                          ref: { type: "project", key: folder.group.projectKey },
+                                        },
+                                        helmProjectKeys,
+                                      ),
+                                    }
                               } // fork
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
@@ -3972,6 +4061,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               </li>,
                             );
                           }
+                        }
+                        if (helmFolderRows !== null) {
+                          items.push(
+                            <HelmRootDropZone key="helm-root-drop" projectKeys={helmProjectKeys} />,
+                          );
                         }
                         continue;
                       }

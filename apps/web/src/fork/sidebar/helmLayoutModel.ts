@@ -1,0 +1,331 @@
+// fork: Helm Code sidebar layout. Free folders that hold projects, in any order and depth.
+// Pure logic, no React. A project keeps its own name; only the layout says where it sits.
+
+export interface HelmLayoutFolder {
+  readonly type: "folder";
+  readonly id: string;
+  readonly name: string;
+  readonly collapsed: boolean;
+  readonly children: readonly HelmLayoutNode[];
+}
+
+export interface HelmLayoutProject {
+  readonly type: "project";
+  readonly key: string;
+}
+
+export type HelmLayoutNode = HelmLayoutFolder | HelmLayoutProject;
+
+export interface HelmLayout {
+  readonly nodes: readonly HelmLayoutNode[];
+}
+
+export type HelmNodeRef =
+  | { readonly type: "folder"; readonly id: string }
+  | { readonly type: "project"; readonly key: string };
+
+export type HelmDropZone = "before" | "after" | "inside";
+
+const EMPTY_HELM_LAYOUT: HelmLayout = { nodes: [] };
+
+const MAX_DEPTH = 12;
+
+const isRef = (node: HelmLayoutNode, ref: HelmNodeRef): boolean =>
+  node.type === ref.type &&
+  (node.type === "folder"
+    ? node.id === (ref as { id: string }).id
+    : node.key === (ref as { key: string }).key);
+
+/** Reads the stored layout. Anything unreadable is dropped; duplicates keep their first place. */
+export function parseHelmLayout(raw: string | null | undefined): HelmLayout {
+  if (!raw) return EMPTY_HELM_LAYOUT;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return EMPTY_HELM_LAYOUT;
+  }
+  const folders = new Set<string>();
+  const projects = new Set<string>();
+  const read = (value: unknown, depth: number): HelmLayoutNode[] => {
+    if (!Array.isArray(value) || depth > MAX_DEPTH) return [];
+    const out: HelmLayoutNode[] = [];
+    for (const item of value) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as Record<string, unknown>;
+      if (entry.type === "project" && typeof entry.key === "string" && !projects.has(entry.key)) {
+        projects.add(entry.key);
+        out.push({ type: "project", key: entry.key });
+      } else if (
+        entry.type === "folder" &&
+        typeof entry.id === "string" &&
+        !folders.has(entry.id)
+      ) {
+        folders.add(entry.id);
+        out.push({
+          type: "folder",
+          id: entry.id,
+          name: typeof entry.name === "string" && entry.name.length > 0 ? entry.name : "Folder",
+          collapsed: entry.collapsed === true,
+          children: read(entry.children, depth + 1),
+        });
+      }
+    }
+    return out;
+  };
+  const root =
+    typeof data === "object" && data !== null ? (data as { nodes?: unknown }).nodes : undefined;
+  return { nodes: read(root, 0) };
+}
+
+export function serializeHelmLayout(layout: HelmLayout): string {
+  return JSON.stringify({ v: 1, nodes: layout.nodes });
+}
+
+function collectProjects(nodes: readonly HelmLayoutNode[], into: Set<string>): void {
+  for (const node of nodes) {
+    if (node.type === "project") into.add(node.key);
+    else collectProjects(node.children, into);
+  }
+}
+
+/** Puts projects the layout has not placed yet at the end of the top level, in the given order. */
+export function withAllProjects(layout: HelmLayout, projectKeys: readonly string[]): HelmLayout {
+  const placed = new Set<string>();
+  collectProjects(layout.nodes, placed);
+  const missing = projectKeys.filter((key) => !placed.has(key));
+  if (missing.length === 0) return layout;
+  return {
+    nodes: [...layout.nodes, ...missing.map((key) => ({ type: "project" as const, key }))],
+  };
+}
+
+function mapFolder(
+  nodes: readonly HelmLayoutNode[],
+  id: string,
+  update: (folder: HelmLayoutFolder) => HelmLayoutFolder,
+): HelmLayoutNode[] {
+  return nodes.map((node) => {
+    if (node.type !== "folder") return node;
+    if (node.id === id) return update(node);
+    return { ...node, children: mapFolder(node.children, id, update) };
+  });
+}
+
+/** A new empty folder at the start of `parentId`, or of the top level. */
+export function addHelmFolder(
+  layout: HelmLayout,
+  folder: { readonly id: string; readonly name: string; readonly parentId?: string | null },
+): HelmLayout {
+  const created: HelmLayoutFolder = {
+    type: "folder",
+    id: folder.id,
+    name: folder.name,
+    collapsed: false,
+    children: [],
+  };
+  if (!folder.parentId) return { nodes: [created, ...layout.nodes] };
+  return {
+    nodes: mapFolder(layout.nodes, folder.parentId, (parent) => ({
+      ...parent,
+      collapsed: false,
+      children: [created, ...parent.children],
+    })),
+  };
+}
+
+export function renameHelmFolder(layout: HelmLayout, id: string, name: string): HelmLayout {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return layout;
+  return { nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, name: trimmed })) };
+}
+
+export function setHelmFolderCollapsed(
+  layout: HelmLayout,
+  id: string,
+  collapsed: boolean,
+): HelmLayout {
+  return { nodes: mapFolder(layout.nodes, id, (folder) => ({ ...folder, collapsed })) };
+}
+
+/** Removes a folder; what it held moves up to where the folder was. */
+export function removeHelmFolder(layout: HelmLayout, id: string): HelmLayout {
+  const remove = (nodes: readonly HelmLayoutNode[]): HelmLayoutNode[] =>
+    nodes.flatMap((node) => {
+      if (node.type !== "folder") return [node];
+      if (node.id === id) return [...node.children];
+      return [{ ...node, children: remove(node.children) }];
+    });
+  return { nodes: remove(layout.nodes) };
+}
+
+function findNode(nodes: readonly HelmLayoutNode[], ref: HelmNodeRef): HelmLayoutNode | null {
+  for (const node of nodes) {
+    if (isRef(node, ref)) return node;
+    if (node.type === "folder") {
+      const found = findNode(node.children, ref);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function removeNode(nodes: readonly HelmLayoutNode[], ref: HelmNodeRef): HelmLayoutNode[] {
+  return nodes
+    .filter((node) => !isRef(node, ref))
+    .map((node) =>
+      node.type === "folder" ? { ...node, children: removeNode(node.children, ref) } : node,
+    );
+}
+
+function insertNode(
+  nodes: readonly HelmLayoutNode[],
+  target: HelmNodeRef,
+  zone: HelmDropZone,
+  node: HelmLayoutNode,
+): HelmLayoutNode[] | null {
+  const index = nodes.findIndex((candidate) => isRef(candidate, target));
+  if (index >= 0) {
+    const next = [...nodes];
+    const hit = nodes[index]!;
+    if (zone === "inside") {
+      if (hit.type !== "folder") return null;
+      next[index] = { ...hit, collapsed: false, children: [...hit.children, node] };
+      return next;
+    }
+    next.splice(zone === "before" ? index : index + 1, 0, node);
+    return next;
+  }
+  for (let i = 0; i < nodes.length; i += 1) {
+    const candidate = nodes[i]!;
+    if (candidate.type !== "folder") continue;
+    const inner = insertNode(candidate.children, target, zone, node);
+    if (inner) {
+      const next = [...nodes];
+      next[i] = { ...candidate, children: inner };
+      return next;
+    }
+  }
+  return null;
+}
+
+/**
+ * Moves a folder or project next to, or into, another node. A folder cannot go inside itself.
+ * `projectKeys` lets a project the layout has not placed yet be moved too.
+ */
+export function moveHelmNode(
+  layout: HelmLayout,
+  dragged: HelmNodeRef,
+  target: HelmNodeRef,
+  zone: HelmDropZone,
+  projectKeys: readonly string[],
+): HelmLayout {
+  if (isRefEqual(dragged, target)) return layout;
+  const complete = withAllProjects(layout, projectKeys);
+  const node = findNode(complete.nodes, dragged);
+  if (!node) return layout;
+  if (node.type === "folder" && findNode(node.children, target)) return layout;
+  const without = removeNode(complete.nodes, dragged);
+  const inserted = insertNode(without, target, zone, node);
+  return inserted ? { nodes: inserted } : layout;
+}
+
+/** Moves a node to the end of the top level. */
+export function moveHelmNodeToRoot(
+  layout: HelmLayout,
+  dragged: HelmNodeRef,
+  projectKeys: readonly string[],
+): HelmLayout {
+  const complete = withAllProjects(layout, projectKeys);
+  const node = findNode(complete.nodes, dragged);
+  if (!node) return layout;
+  return { nodes: [...removeNode(complete.nodes, dragged), node] };
+}
+
+function isRefEqual(a: HelmNodeRef, b: HelmNodeRef): boolean {
+  return a.type === "folder" && b.type === "folder"
+    ? a.id === b.id
+    : a.type === "project" && b.type === "project" && a.key === b.key;
+}
+
+export interface HelmFolderRow {
+  readonly kind: "folder";
+  readonly id: string;
+  readonly name: string;
+  readonly depth: number;
+  /** Folder ids from the top level down to this row's parent. */
+  readonly ancestors: readonly string[];
+  /** A closed ancestor hides this row. */
+  readonly hidden: boolean;
+  /** Closed, unless it holds a project that must stay in view. */
+  readonly collapsed: boolean;
+  /** Every project below it, nested folders included. */
+  readonly projectKeys: readonly string[];
+  /** Holds at least one folder or known project. */
+  readonly hasChildren: boolean;
+}
+
+export interface HelmProjectRow {
+  readonly kind: "project";
+  readonly key: string;
+  readonly depth: number;
+  readonly ancestors: readonly string[];
+  readonly hidden: boolean;
+}
+
+export type HelmRow = HelmFolderRow | HelmProjectRow;
+
+function subtreeProjects(nodes: readonly HelmLayoutNode[], known: ReadonlySet<string>): string[] {
+  return nodes.flatMap((node) =>
+    node.type === "project"
+      ? known.has(node.key)
+        ? [node.key]
+        : []
+      : subtreeProjects(node.children, known),
+  );
+}
+
+/**
+ * The layout as one list of rows in drawing order. Unplaced projects follow at the top level;
+ * projects the layout names but the app no longer has are skipped. `keepOpen` names projects
+ * (the one holding the open chat) whose folders must show even when closed.
+ */
+export function flattenHelmLayout(
+  layout: HelmLayout,
+  projectKeys: readonly string[],
+  keepOpen?: ReadonlySet<string>,
+): HelmRow[] {
+  const known = new Set(projectKeys);
+  const nodes = withAllProjects(layout, projectKeys).nodes;
+  const rows: HelmRow[] = [];
+  const walk = (
+    list: readonly HelmLayoutNode[],
+    depth: number,
+    ancestors: readonly string[],
+    hidden: boolean,
+  ): void => {
+    for (const node of list) {
+      if (node.type === "project") {
+        if (known.has(node.key))
+          rows.push({ kind: "project", key: node.key, depth, ancestors, hidden });
+        continue;
+      }
+      const keys = subtreeProjects(node.children, known);
+      const collapsed = node.collapsed && !(keepOpen && keys.some((key) => keepOpen.has(key)));
+      rows.push({
+        kind: "folder",
+        id: node.id,
+        name: node.name,
+        depth,
+        ancestors,
+        hidden,
+        collapsed,
+        projectKeys: keys,
+        hasChildren: node.children.some((child) => child.type === "folder" || known.has(child.key)),
+      });
+      walk(node.children, depth + 1, [...ancestors, node.id], hidden || collapsed);
+    }
+  };
+  walk(nodes, 0, [], false);
+  return rows;
+}

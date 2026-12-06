@@ -4,9 +4,10 @@ import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-groupi
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { memo } from "react";
+import { memo, type HTMLAttributes } from "react";
 
 import { cn } from "~/lib/utils";
+import { HELM_DROP_CLASS } from "../../fork/sidebar/helmDnd"; // fork
 import { HelmRails } from "../../fork/sidebar/HelmRails"; // fork
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -50,6 +51,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   rails?: readonly string[];
   /** fork: draw this folder's own line (it is open and has chats or nested folders). */
   ownRail?: boolean;
+  /** fork: drag-and-drop handlers for moving the project between Helm folders. */
+  liProps?: HTMLAttributes<HTMLLIElement> | undefined;
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (
@@ -85,7 +88,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       className={cn(
         "group/project-folder relative list-none first:mt-0",
         (props.depth ?? 0) > 0 ? "pt-2" : "mt-2",
+        props.liProps && HELM_DROP_CLASS,
       )}
+      {...props.liProps}
     >
       <HelmRails
         colors={

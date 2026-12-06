@@ -562,6 +562,7 @@ export const ClientSettingsSchema = Schema.Struct({
   // fork: Helm Code sidebar (project tree, state order, no Settled)
   helmSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   helmSidebarAllChats: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  helmSidebarLayout: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   toolCallVisibility: ToolCallVisibility.pipe(
     Schema.withDecodingDefault(Effect.succeed("showAll" as const)),
   ),
@@ -2241,6 +2242,7 @@ export const ClientSettingsPatch = Schema.Struct({
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   helmSidebarEnabled: Schema.optionalKey(Schema.Boolean), // fork
   helmSidebarAllChats: Schema.optionalKey(Schema.Boolean), // fork
+  helmSidebarLayout: Schema.optionalKey(Schema.String), // fork
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),
   screenReaderAnnouncements: Schema.optionalKey(ScreenReaderAnnouncements),
   screenReaderWindowTitle: Schema.optionalKey(Schema.Boolean),
