@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildHelmFolderTree,
+  collapseHelmFolders,
   orderThreadsForHelm,
   resolveHelmThreadBand,
   rollupFolderCounts,
@@ -224,5 +225,48 @@ describe("shapeHelmFolders", () => {
     ]);
     expect(shaped[1]!.threads.map((entry) => entry.id)).toEqual(["odoo-approval", "odoo-working"]);
     expect(shaped[1]!.relativeName).toBe("odoo");
+  });
+});
+
+describe("collapseHelmFolders", () => {
+  const entry = (
+    key: string,
+    parentKey: string | null,
+    collapsed: boolean,
+    threads: string[],
+    hiddenThreads: string[] = [],
+  ) => ({ group: { projectKey: key }, parentKey, collapsed, threads, hiddenThreads });
+
+  it("hides folders under a closed one and counts their chats as hidden on it", () => {
+    const result = collapseHelmFolders([
+      entry("z", null, true, [], ["z1"]),
+      entry("o", "z", false, ["o1", "o2"]),
+      entry("p", null, false, ["p1"]),
+    ]);
+    expect(result.map((folder) => folder.group.projectKey)).toEqual(["z", "p"]);
+    expect(result[0]!.hiddenThreads).toEqual(["z1", "o1", "o2"]);
+  });
+
+  it("keeps a nested folder drawn when it holds the open thread", () => {
+    const result = collapseHelmFolders(
+      [entry("z", null, true, []), entry("o", "z", false, ["open", "o2"])],
+      (thread) => thread === "open",
+    );
+    expect(result.map((folder) => folder.group.projectKey)).toEqual(["z", "o"]);
+  });
+
+  it("leaves open folders untouched", () => {
+    const folders = [entry("z", null, false, ["z1"]), entry("o", "z", false, ["o1"])];
+    expect(collapseHelmFolders(folders)).toEqual(folders);
+  });
+
+  it("reaches grandchildren through a closed top folder", () => {
+    const result = collapseHelmFolders([
+      entry("a", null, true, []),
+      entry("b", "a", false, ["b1"]),
+      entry("c", "b", false, ["c1"]),
+    ]);
+    expect(result.map((folder) => folder.group.projectKey)).toEqual(["a"]);
+    expect(result[0]!.hiddenThreads).toEqual(["b1", "c1"]);
   });
 });

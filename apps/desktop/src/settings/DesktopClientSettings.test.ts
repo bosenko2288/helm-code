@@ -60,6 +60,8 @@ const clientSettings: ClientSettings = {
   sidebarThreadSortOrder: "created_at",
   boringSidebarEnabled: false,
   boringSidebarMultilineRows: false,
+  helmSidebarEnabled: true,
+  helmSidebarAllChats: false,
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
   threadDetailsOrder: [],

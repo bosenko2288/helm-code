@@ -53,11 +53,17 @@ export function resolveHelmThreadBand(thread: HelmThreadInput): HelmThreadBand {
 }
 
 /** Needs action first, then the rest by last activity, working last. Newest first inside a band. */
-export function orderThreadsForHelm<T extends HelmThreadInput>(threads: readonly T[]): T[] {
+export function orderThreadsForHelm<T extends HelmThreadInput>(
+  threads: readonly T[],
+  /** The row reads the newer of the server and local visit time; pass the same to agree with it. */
+  visitedAt?: (thread: T) => string | null | undefined,
+): T[] {
   const keyed = threads.map((thread, index) => ({
     thread,
     index,
-    rank: BAND_RANK[resolveHelmThreadBand(thread)],
+    rank: BAND_RANK[
+      resolveHelmThreadBand(visitedAt ? { ...thread, lastVisitedAt: visitedAt(thread) } : thread)
+    ],
     at: toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined) ?? 0,
   }));
   keyed.sort((a, b) => a.rank - b.rank || b.at - a.at || a.index - b.index);
@@ -153,6 +159,32 @@ export function rollupFolderCounts<F extends HelmTreeFolder>(
   return totals;
 }
 
+export type HelmShapedFolderOf<
+  T,
+  F extends { readonly group: HelmTreeFolder; readonly threads: readonly T[] },
+> = Omit<F, "threads"> & {
+  readonly threads: T[];
+  readonly depth: number;
+  readonly parentKey: string | null;
+  readonly relativeName: string | null;
+  readonly totalThreadCount: number;
+};
+
+/** The stock layout: folders as given, one level deep, threads untouched. */
+export function plainHelmFolders<
+  T,
+  F extends { readonly group: HelmTreeFolder; readonly threads: readonly T[] },
+>(folders: readonly F[]): Array<HelmShapedFolderOf<T, F>> {
+  return folders.map((entry) => ({
+    ...entry,
+    threads: [...entry.threads],
+    depth: 0,
+    parentKey: null,
+    relativeName: null,
+    totalThreadCount: entry.threads.length,
+  }));
+}
+
 export interface HelmShapedFolder<F extends { readonly group: HelmTreeFolder }> {
   readonly folder: F;
   readonly depth: number;
@@ -171,6 +203,7 @@ export function shapeHelmFolders<
   F extends { readonly group: HelmTreeFolder; readonly threads: readonly T[] },
 >(
   folders: readonly F[],
+  visitedAt?: (thread: T) => string | null | undefined,
 ): Array<Omit<F, "threads"> & { readonly threads: T[] } & Omit<HelmShapedFolder<F>, "folder">> {
   const byKey = new Map(folders.map((entry) => [entry.group.projectKey, entry] as const));
   const nodes = buildHelmFolderTree(
@@ -187,11 +220,65 @@ export function shapeHelmFolders<
     const entry = byKey.get(node.folder.projectKey)!;
     return {
       ...entry,
-      threads: orderThreadsForHelm(entry.threads),
+      threads: orderThreadsForHelm(entry.threads, visitedAt),
       depth: node.depth,
       parentKey: node.parentKey,
       relativeName: node.relativeName,
       totalThreadCount: totals.get(node.folder.projectKey) ?? entry.threads.length,
     };
   });
+}
+
+export interface HelmCollapsibleFolder<T> {
+  readonly group: { readonly projectKey: string };
+  readonly parentKey: string | null;
+  readonly collapsed: boolean;
+  readonly threads: readonly T[];
+  readonly hiddenThreads: readonly T[];
+}
+
+/**
+ * Folders under a closed folder are not drawn; the closed one counts their chats as hidden,
+ * so its dot and count still show that something below needs you. `keepVisible` keeps a
+ * nested folder drawn when it holds the open thread. Input must list parents before children.
+ */
+export function collapseHelmFolders<T, F extends HelmCollapsibleFolder<T>>(
+  folders: readonly F[],
+  keepVisible?: (thread: T) => boolean,
+): F[] {
+  const byKey = new Map(folders.map((folder) => [folder.group.projectKey, folder] as const));
+  const extraHidden = new Map<string, T[]>();
+  const hasClosedAncestor = (folder: F): boolean => {
+    for (let key = folder.parentKey; key !== null;) {
+      const parent = byKey.get(key);
+      if (parent === undefined) return false;
+      if (parent.collapsed) return true;
+      key = parent.parentKey;
+    }
+    return false;
+  };
+  for (const folder of folders) {
+    for (let key = folder.parentKey; key !== null;) {
+      const parent = byKey.get(key);
+      if (parent === undefined) break;
+      if (parent.collapsed) {
+        const list = extraHidden.get(key) ?? [];
+        list.push(...folder.threads, ...folder.hiddenThreads);
+        extraHidden.set(key, list);
+      }
+      key = parent.parentKey;
+    }
+  }
+  return folders
+    .filter(
+      (folder) =>
+        !hasClosedAncestor(folder) ||
+        (keepVisible !== undefined && folder.threads.some(keepVisible)),
+    )
+    .map((folder) => {
+      const extra = extraHidden.get(folder.group.projectKey);
+      return extra === undefined
+        ? folder
+        : { ...folder, hiddenThreads: [...folder.hiddenThreads, ...extra] };
+    });
 }

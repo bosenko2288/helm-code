@@ -132,6 +132,13 @@ import {
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
+  collapseHelmFolders,
+  orderThreadsForHelm,
+  plainHelmFolders,
+  shapeHelmFolders,
+} from "../fork/sidebar/helmSidebarModel"; // fork
+import { useHelmSidebar } from "../fork/sidebar/useHelmSidebar"; // fork
+import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
 } from "../threadSelectionStore";
@@ -360,6 +367,8 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+// fork: lookup that supports no environment, so partitionThreadList never settles a thread.
+const NO_SETTLEMENT_ENVIRONMENTS: ReadonlyMap<EnvironmentId, EnvironmentServerConfig> = new Map();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const FOLDER_PREVIEW_COUNT = 6;
@@ -397,6 +406,9 @@ interface SidebarThreadPartitionInput {
   // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
   // tracker's expiry version are inputs: a new key repartitions.
   readonly clockKey: string;
+  // fork: Helm sidebar. No Settled, and active threads ordered by state.
+  readonly helmEnabled?: boolean;
+  readonly helmVisitedAt?: (thread: EnvironmentThreadShell) => string | null | undefined;
 }
 
 function scrollSidebarToTop(content: HTMLElement | null) {
@@ -479,8 +491,12 @@ function useSidebarThreads(input: {
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
+  const helm = useHelmSidebar(); // fork
+  // fork: Helm orders Working threads itself, so they stay in the active list.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
+    folderGroups === null &&
+    !helm.enabled;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -529,6 +545,8 @@ function useSidebarThreads(input: {
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+    helmEnabled: helm.enabled, // fork
+    helmVisitedAt: helm.visitedAt, // fork
   });
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
@@ -563,10 +581,24 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
-  const projectFolders =
+  const groupedFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty);
+  // fork: nest folders by path and order their threads by state; stock layout when Helm is off.
+  const shapedFolders =
+    groupedFolders === null
+      ? null
+      : helm.enabled
+        ? shapeHelmFolders<EnvironmentThreadShell, (typeof groupedFolders)[number]>(
+            groupedFolders,
+            helm.visitedAt,
+          )
+        : plainHelmFolders<EnvironmentThreadShell, (typeof groupedFolders)[number]>(groupedFolders);
+  const mappedFolders =
+    shapedFolders === null
+      ? null
+      : shapedFolders.map((folder) => {
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -588,8 +620,18 @@ function useSidebarThreads(input: {
                 ],
             hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
             canShowLess: showAll && hidden.length > 0,
+            depth: folder.depth, // fork
+            parentKey: folder.parentKey, // fork
           };
         });
+  // fork: folders under a closed folder are not drawn; the closed one counts their chats.
+  const projectFolders =
+    mappedFolders === null || !helm.enabled
+      ? mappedFolders
+      : collapseHelmFolders(
+          mappedFolders,
+          (thread: EnvironmentThreadShell) => threadShellKey(thread) === routeRowThreadKey,
+        );
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
@@ -677,6 +719,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
+    helmEnabled = false,
+    helmVisitedAt,
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -687,7 +731,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     scopedProjectKeys,
     delegatedUnderParent,
     snoozeEnvironmentIds: serverConfigs,
-    settlementEnvironmentIds: serverConfigs,
+    // fork: no environment supports settling in the Helm sidebar, so no thread lands in Settled.
+    settlementEnvironmentIds: helmEnabled ? NO_SETTLEMENT_ENVIRONMENTS : serverConfigs,
     workingShelfEnabled,
     sortActiveBySend,
     isWorking: inboxObservation.isWorking,
@@ -724,6 +769,14 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
+  const activeAfterDrop =
+    optimisticDrop?.section !== "active" || optimisticDrop.order === null
+      ? partition.activeThreads
+      : orderItemsByPreferredIds({
+          items: partition.activeThreads,
+          preferredIds: optimisticDrop.order,
+          getId: threadShellKey,
+        });
   return {
     pinnedThreads:
       optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
@@ -735,14 +788,10 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
           }),
     draggableThreadKeys,
     activeReorderableThreadKeys,
-    activeThreads:
-      optimisticDrop?.section !== "active" || optimisticDrop.order === null
-        ? partition.activeThreads
-        : orderItemsByPreferredIds({
-            items: partition.activeThreads,
-            preferredIds: optimisticDrop.order,
-            getId: threadShellKey,
-          }),
+    // fork: needs-you first, then by last activity, working last.
+    activeThreads: helmEnabled
+      ? orderThreadsForHelm(activeAfterDrop, helmVisitedAt)
+      : activeAfterDrop,
     workingThreads: partition.workingThreads,
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
@@ -1028,7 +1077,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const helmSidebar = useHelmSidebar(); // fork
+  // fork: the Helm tree reuses the folder mode; "All chats" falls back to the flat list.
+  const boringSidebarEnabled =
+    useClientSettings((settings) => settings.boringSidebarEnabled) ||
+    (helmSidebar.enabled && !helmSidebar.allChats);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -3835,6 +3888,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              depth={folder.depth}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}

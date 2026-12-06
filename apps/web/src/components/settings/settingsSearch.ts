@@ -553,6 +553,19 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta folders project tree classic sidebar")],
   },
   {
+    id: "helm-sidebar",
+    title: msg("Helm sidebar (project tree)"),
+    to: "/settings/labs",
+    searchTerms: [msg("fork helm folders subprojects tree order needs action settled")],
+  },
+  {
+    id: "helm-sidebar-all-chats",
+    title: msg("All chats"),
+    to: "/settings/labs",
+    targetId: "helm-sidebar",
+    searchTerms: [msg("fork helm all chats flat list without folders")],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",
