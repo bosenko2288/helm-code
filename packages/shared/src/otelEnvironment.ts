@@ -336,6 +336,7 @@ const CI_VARIABLES = [
 ] as const;
 
 /** CI runs are not installs, so telemetry is off there unless `T3CODE_TELEMETRY_ENABLED` says otherwise. */
+/** @public fork: unused here now that telemetry is opt-in; kept so upstream merges stay clean. */
 export const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
   CI_VARIABLES.some((name) => {
     const value = env[name]?.trim().toLowerCase();
@@ -353,7 +354,7 @@ export const isRelayTracingEnabled = (env: Readonly<Record<string, string | unde
   }).pipe(
     Effect.map(
       ({ telemetry, t3, spec }) =>
-        (telemetry.value ?? !isCiEnvironment(env)) &&
+        (telemetry.value ?? false) && // fork: relay traces are opt-in, off unless T3CODE_TELEMETRY_ENABLED=true
         !isDoNotTrackSet(env) &&
         !(t3.value ?? spec.value ?? false),
     ),
