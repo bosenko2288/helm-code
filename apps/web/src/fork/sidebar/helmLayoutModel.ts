@@ -29,6 +29,8 @@ export interface HelmNodeStyle {
 export interface HelmLayout {
   readonly nodes: readonly HelmLayoutNode[];
   readonly styles?: Readonly<Record<string, HelmNodeStyle>>;
+  /** When the layout was last edited (ms); the newer copy wins when two computers sync. */
+  readonly updatedAt?: number;
 }
 
 export type HelmNodeRef =
@@ -60,6 +62,15 @@ const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const MAX_EMOJI_LENGTH = 16;
 const MAX_ICON_LENGTH = 40_000;
 const ICON_PREFIX = "data:image/";
+const ICON_FILE_PATTERN = /^icons\/[a-z0-9]{8,64}\.(png|webp)$/;
+
+/** A picture is a small `data:image/` URL, or the name of a file in the Helm sync folder. */
+function isHelmIcon(value: string): boolean {
+  return (
+    ICON_FILE_PATTERN.test(value) ||
+    (value.startsWith(ICON_PREFIX) && value.length <= MAX_ICON_LENGTH)
+  );
+}
 
 function readStyles(value: unknown): Record<string, HelmNodeStyle> {
   const out: Record<string, HelmNodeStyle> = {};
@@ -73,12 +84,7 @@ function readStyles(value: unknown): Record<string, HelmNodeStyle> {
       typeof entry.emoji === "string" && entry.emoji.length > 0
         ? entry.emoji.slice(0, MAX_EMOJI_LENGTH)
         : null;
-    const icon =
-      typeof entry.icon === "string" &&
-      entry.icon.startsWith(ICON_PREFIX) &&
-      entry.icon.length <= MAX_ICON_LENGTH
-        ? entry.icon
-        : null;
+    const icon = typeof entry.icon === "string" && isHelmIcon(entry.icon) ? entry.icon : null;
     if (color === null && emoji === null && icon === null) continue;
     out[id] = {
       ...(color ? { color } : {}),
@@ -136,18 +142,22 @@ export function parseHelmLayout(raw: string | null | undefined): HelmLayout {
   const styleRoot =
     typeof data === "object" && data !== null ? (data as { styles?: unknown }).styles : undefined;
   const styles = readStyles(styleRoot);
-  return Object.keys(styles).length > 0
-    ? { nodes: read(root, 0), styles }
-    : { nodes: read(root, 0) };
+  const stamp = (data as { updatedAt?: unknown } | null)?.updatedAt;
+  return {
+    nodes: read(root, 0),
+    ...(Object.keys(styles).length > 0 ? { styles } : {}),
+    ...(typeof stamp === "number" && Number.isFinite(stamp) ? { updatedAt: stamp } : {}),
+  };
 }
 
 export function serializeHelmLayout(layout: HelmLayout): string {
   const hasStyles = layout.styles !== undefined && Object.keys(layout.styles).length > 0;
-  return JSON.stringify(
-    hasStyles
-      ? { v: 1, nodes: layout.nodes, styles: layout.styles }
-      : { v: 1, nodes: layout.nodes },
-  );
+  return JSON.stringify({
+    v: 1,
+    nodes: layout.nodes,
+    ...(hasStyles ? { styles: layout.styles } : {}),
+    ...(layout.updatedAt === undefined ? {} : { updatedAt: layout.updatedAt }),
+  });
 }
 
 function collectProjects(nodes: readonly HelmLayoutNode[], into: Set<string>): void {
@@ -283,7 +293,7 @@ export function setHelmNodeStyle(
   const icon =
     change.icon === undefined
       ? current?.icon
-      : change.icon?.startsWith(ICON_PREFIX) && change.icon.length <= MAX_ICON_LENGTH
+      : change.icon && isHelmIcon(change.icon)
         ? change.icon
         : undefined;
   const { [id]: _old, ...others } = layout.styles ?? {};

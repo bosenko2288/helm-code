@@ -7,6 +7,7 @@ import {
   useClientSettings,
 } from "../../hooks/useSettings";
 import { randomUUID } from "../../lib/utils";
+import { scheduleHelmLayoutWrite } from "./helmSyncFiles";
 import {
   addHelmFolder,
   moveHelmNode,
@@ -31,8 +32,11 @@ export function useHelmLayout(): HelmLayout {
 // Edits read the latest stored layout, so two quick edits do not overwrite each other.
 function edit(change: (layout: HelmLayout) => HelmLayout): void {
   const current = parseHelmLayout(getClientSettings().helmSidebarLayout);
-  const next = change(current);
-  if (next !== current) void updateClientSettings({ helmSidebarLayout: serializeHelmLayout(next) });
+  const changed = change(current);
+  if (changed === current) return;
+  const next = { ...changed, updatedAt: Date.now() }; // fork: the newer copy wins when syncing
+  void updateClientSettings({ helmSidebarLayout: serializeHelmLayout(next) });
+  scheduleHelmLayoutWrite();
 }
 
 let editingFolderId: string | null = null;

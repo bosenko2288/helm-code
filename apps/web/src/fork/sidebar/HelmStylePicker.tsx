@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
-import { toastManager } from "../../components/ui/toast";
-import { helmIconFromFile } from "./helmIconFile";
+import { HelmNodeGlyph } from "./HelmNodeGlyph";
+import { useHelmPictureFromFile } from "./helmPicture";
 import { helmLayoutActions, useHelmLayout } from "./helmLayoutActions";
 import { helmStylePicker, useHelmStylePickerTarget } from "./helmStylePickerStore";
 
@@ -69,18 +69,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState("");
-  const pickFile = async (file: File) => {
-    try {
-      const icon = await helmIconFromFile(file);
-      helmLayoutActions.setStyle(props.id, { icon, emoji: null });
-    } catch {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not use that picture`,
-        description: gt`Pick an image file (PNG, JPG, SVG, WebP).`,
-      });
-    }
-  };
+  const pickFile = useHelmPictureFromFile();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes on outside click and Escape, which only the document can report
   useEffect(() => {
@@ -183,7 +172,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) void pickFile(file);
+          if (file) void pickFile(props.id, file);
         }}
       />
       <button
@@ -192,7 +181,7 @@ function PickerBody(props: { id: string; position: { x: number; y: number } }) {
         className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-accent"
       >
         {style?.icon ? (
-          <img src={style.icon} alt="" aria-hidden className="size-4 rounded-sm object-contain" />
+          <HelmNodeGlyph style={style} />
         ) : (
           <ImageIcon aria-hidden className="size-4 text-muted-foreground" />
         )}

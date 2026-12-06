@@ -404,3 +404,14 @@ describe("own picture", () => {
     expect(emojiOnly.styles).toEqual({ p: { emoji: "💼" } });
   });
 });
+
+describe("sync stamp and picture files", () => {
+  it("keeps updatedAt through a round trip and accepts only well-formed picture names", () => {
+    const layout: HelmLayout = { nodes: [project("p")], updatedAt: 1234 };
+    expect(parseHelmLayout(serializeHelmLayout(layout)).updatedAt).toBe(1234);
+    const named = setHelmNodeStyle(layout, "p", { icon: "icons/0123456789abcdef.png" });
+    expect(named.styles).toEqual({ p: { icon: "icons/0123456789abcdef.png" } });
+    expect(setHelmNodeStyle(layout, "p", { icon: "icons/../../x.png" }).styles).toBeUndefined();
+    expect(setHelmNodeStyle(layout, "p", { icon: "icons/short.png" }).styles).toBeUndefined();
+  });
+});

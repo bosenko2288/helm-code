@@ -1104,6 +1104,15 @@ export const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
+// fork: one read or write of a file in the Helm sync folder (layout.json, icons/*).
+export const HelmSyncRequestSchema = Schema.Struct({
+  op: Schema.Literals(["read", "write"]),
+  name: Schema.String,
+  encoding: Schema.Literals(["utf8", "base64"]),
+  content: Schema.optionalKey(Schema.String),
+});
+export type HelmSyncRequest = typeof HelmSyncRequestSchema.Type;
+
 /** `value` is the resolved locale from `prepare` and the transcript from `transcribe`. */
 export const DesktopAppleSpeechResultSchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.String }),
@@ -1225,6 +1234,8 @@ export interface DesktopBridge {
   openExternal: (url: string) => Promise<boolean>;
   /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
+  /** fork: the file text, "" after a write, or null when it is missing or not allowed. */
+  helmSync?: (request: HelmSyncRequest) => Promise<string | null>;
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
   checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;

@@ -20,6 +20,7 @@ import type { HelmFolderRow, HelmNodeStyle } from "./helmLayoutModel";
 import { HelmNodeGlyph, hasHelmGlyph } from "./HelmNodeGlyph";
 import { HelmRails } from "./HelmRails";
 import { helmStylePicker } from "./helmStylePickerStore";
+import { useHelmDropLabels, useHelmPictureFromFile } from "./helmPicture";
 
 const DOT_CLASS = {
   attention: "bg-warning",
@@ -61,8 +62,17 @@ export const HelmFolderHeader = memo(function HelmFolderHeader(props: {
       : null;
   const ref = { type: "folder", id: row.id } as const;
   const drag = helmDragProps(ref, !editing);
+  const pictureFromFile = useHelmPictureFromFile();
+  const labelsFor = useHelmDropLabels();
   const drop = helmDropProps(
-    { kind: "folder", ref, collapsed: row.collapsed || !row.hasChildren },
+    {
+      kind: "folder",
+      ref,
+      collapsed: row.collapsed || !row.hasChildren,
+      labels: labelsFor(row.name),
+      onHoverOpen: row.collapsed ? () => helmLayoutActions.setCollapsed(row.id, false) : undefined,
+      onPicture: (file) => void pictureFromFile(row.id, file),
+    },
     props.projectKeys,
   );
 

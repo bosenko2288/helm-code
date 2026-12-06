@@ -144,6 +144,8 @@ import {
   type HelmFolderRow,
 } from "../fork/sidebar/helmLayoutModel"; // fork
 import { HelmStylePicker } from "../fork/sidebar/HelmStylePicker"; // fork
+import { HelmSyncRunner } from "../fork/sidebar/HelmSyncRunner"; // fork
+import { useHelmDropLabels, useHelmPictureFromFile } from "../fork/sidebar/helmPicture"; // fork
 import { helmStylePicker } from "../fork/sidebar/helmStylePickerStore"; // fork
 import { HelmCollapseAllButton } from "../fork/sidebar/HelmCollapseAllButton"; // fork
 import { helmLayoutActions, useHelmLayout } from "../fork/sidebar/helmLayoutActions"; // fork
@@ -1499,6 +1501,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
   const helmMenuEnabled = helmSidebar.enabled; // fork
+  const helmDropLabels = useHelmDropLabels(); // fork
+  const helmPictureFromFile = useHelmPictureFromFile(); // fork
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -3441,6 +3445,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               helmToggle={
                 <>
                   <HelmStylePicker />
+                  <HelmSyncRunner />
                   <HelmAttentionBadge />
                   <HelmNewFolderButton />
                   <HelmCollapseAllButton anyOpen={helmAnyOpen} onSetAll={setAllHelmCollapsed} />
@@ -4061,6 +4066,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                         {
                                           kind: "project",
                                           ref: { type: "project", key: folder.group.projectKey },
+                                          labels: helmDropLabels(folder.group.displayName),
+                                          onHoverOpen: folder.collapsed
+                                            ? () => toggleProjectFolder(folder.group)
+                                            : undefined,
+                                          onPicture: (file) =>
+                                            void helmPictureFromFile(folder.group.projectKey, file),
                                         },
                                         helmProjectKeys,
                                       ),
