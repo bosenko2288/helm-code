@@ -1547,7 +1547,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             openProjectSettings(group);
             return;
           case "helm-style": // fork
-            helmStylePicker.open(group.projectKey, position, group);
+            helmStylePicker.open(group.projectKey, position, [
+              group,
+              ...groupIconFallbacks(group.memberProjects, group),
+            ]);
             return;
         }
       })();

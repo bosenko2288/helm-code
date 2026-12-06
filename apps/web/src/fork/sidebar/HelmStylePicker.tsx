@@ -1,14 +1,12 @@
 // fork: a small popover to give a folder or project its own colour, emoji or picture.
 import { useGT } from "gt-react";
-import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
 import { GlobeIcon, ImageIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "~/lib/utils";
 import { toastManager } from "../../components/ui/toast";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { projectFaviconUrlAtom } from "../../state/assets";
+import { findHelmProjectFavicon } from "./helmFavicon";
 import { helmFileFromUrl } from "./helmIconFile";
 import { HelmNodeGlyph } from "./HelmNodeGlyph";
 import { useHelmPictureFromFile } from "./helmPicture";
@@ -70,7 +68,7 @@ export function HelmStylePicker() {
       key={target.id}
       id={target.id}
       position={target.position}
-      project={target.project}
+      projects={target.projects}
     />,
     document.body,
   );
@@ -79,7 +77,7 @@ export function HelmStylePicker() {
 function PickerBody(props: {
   id: string;
   position: { x: number; y: number };
-  project: HelmStylePickerProject | undefined;
+  projects: readonly HelmStylePickerProject[] | undefined;
 }) {
   const gt = useGT();
   const layout = useHelmLayout();
@@ -88,15 +86,9 @@ function PickerBody(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState("");
   const pickFile = useHelmPictureFromFile();
-  const takeFavicon = async (project: HelmStylePickerProject) => {
-    const url = appAtomRegistry.get(
-      projectFaviconUrlAtom({
-        environmentId: project.environmentId,
-        cwd: project.workspaceRoot,
-        faviconPath: project.faviconPath,
-      }),
-    );
-    if (!url || isProjectFaviconFallbackUrl(url)) {
+  const takeFavicon = async (projects: readonly HelmStylePickerProject[]) => {
+    const url = await findHelmProjectFavicon(projects);
+    if (url === null) {
       toastManager.add({
         type: "info",
         title: gt`This project has no favicon`,
@@ -228,10 +220,10 @@ function PickerBody(props: {
         )}
         {gt`Picture from a file...`}
       </button>
-      {props.project ? (
+      {props.projects ? (
         <button
           type="button"
-          onClick={() => void takeFavicon(props.project!)}
+          onClick={() => void takeFavicon(props.projects!)}
           className="mt-0.5 flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-accent"
         >
           <GlobeIcon aria-hidden className="size-4 text-muted-foreground" />
