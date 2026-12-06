@@ -4,37 +4,53 @@ Helm Code is an unofficial personal fork of [pingdotgg/t3code](https://github.co
 
 ## Identity (so it runs next to the official T3 Code)
 
-| What | File | Change |
-|---|---|---|
-| Home directory | `apps/desktop/src/app/DesktopStatePaths.ts` | `~/.t3` -> `~/.helm-code` |
-| Display name | `apps/desktop/src/app/DesktopEnvironment.ts` | `T3 Code` -> `Helm Code` |
-| App user model id | `apps/desktop/src/app/DesktopEnvironment.ts` | `com.t3tools.t3code` -> `com.bosenko.helmcode` |
-| Electron profile | `apps/desktop/src/app/DesktopUserData.ts` | `t3code-v2` -> `helmcode-v2`; no import of the official profile |
-| URL scheme | `apps/desktop/src/electron/ElectronProtocol.ts` | `t3code` -> `helmcode` |
-| Renderer origin (CORS) | `apps/server/src/httpCors.ts` | `helmcode://app` added |
-| Provider auth return / Codex handoff | `packages/shared/src/providerAuthReturnUrl.ts`, `codexAuthHandoff.ts` | own scheme |
-| Pairing link parse | `packages/shared/src/remote.ts` | accepts `helmcode` too |
-| Installer id / artifact / product name | `scripts/build-desktop-artifact.ts`, `apps/desktop/package.json`, `apps/desktop/resources/installer.nsh` | `com.bosenko.helmcode`, `Helm-Code-*`, `Helm Code` |
+| What                                   | File                                                                                                     | Change                                                          |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Home directory                         | `apps/desktop/src/app/DesktopStatePaths.ts`                                                              | `~/.t3` -> `~/.helm-code`                                       |
+| Display name                           | `apps/desktop/src/app/DesktopEnvironment.ts`                                                             | `T3 Code` -> `Helm Code`                                        |
+| App user model id                      | `apps/desktop/src/app/DesktopEnvironment.ts`                                                             | `com.t3tools.t3code` -> `com.bosenko.helmcode`                  |
+| Electron profile                       | `apps/desktop/src/app/DesktopUserData.ts`                                                                | `t3code-v2` -> `helmcode-v2`; no import of the official profile |
+| URL scheme                             | `apps/desktop/src/electron/ElectronProtocol.ts`                                                          | `t3code` -> `helmcode`                                          |
+| Renderer origin (CORS)                 | `apps/server/src/httpCors.ts`                                                                            | `helmcode://app` added                                          |
+| Provider auth return / Codex handoff   | `packages/shared/src/providerAuthReturnUrl.ts`, `codexAuthHandoff.ts`                                    | own scheme                                                      |
+| Pairing link parse                     | `packages/shared/src/remote.ts`                                                                          | accepts `helmcode` too                                          |
+| Installer id / artifact / product name | `scripts/build-desktop-artifact.ts`, `apps/desktop/package.json`, `apps/desktop/resources/installer.nsh` | `com.bosenko.helmcode`, `Helm-Code-*`, `Helm Code`              |
 
 ## Sidebar (Helm sidebar)
 
-New code lives in `apps/web/src/fork/sidebar/` (`helmSidebarModel.ts` + tests, `useHelmSidebar.ts`, `HelmSidebarSettingsRows.tsx`). Hooks in upstream files, all marked `fork`:
+New code lives in `apps/web/src/fork/` (`sidebar/` and `brand/`): the pure models with tests (`helmSidebarModel.ts` for state, order, colours and counts; `helmLayoutModel.ts` for free folders), the layout actions and drag and drop (`helmLayoutActions.ts`, `helmDnd.ts`), and the UI pieces (`HelmFolderHeader`, `HelmRails`, `HelmRootDropZone`, `HelmNewFolderButton`, `HelmAllChatsButton`, `HelmAttentionBadge`, `HelmCloseSessionButton`, `HelmWordmark`). Hooks in upstream files, all marked `fork`:
 
-| File | Hook |
-|---|---|
-| `packages/contracts/src/settings.ts` | `helmSidebarEnabled` (default on), `helmSidebarAllChats` |
-| `apps/web/src/components/Sidebar.tsx` | folder mode follows Helm; no Settled (`NO_SETTLEMENT_ENVIRONMENTS`); active threads ordered by state; folders nested by path and collapsed with their children |
-| `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx` | `depth` prop indents nested folders |
-| `apps/web/src/components/settings/LabsSettingsPanel.tsx`, `settingsSearch.ts` | Labs rows |
-| `apps/desktop/src/settings/DesktopClientSettings.test.ts` | fixture lists the two new keys |
+| File                                                                          | Hook                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/settings.ts`                                          | client settings `helmSidebarEnabled` (default on), `helmSidebarAllChats`, `helmSidebarLayout` (JSON string)                                                                                                                                                       |
+| `apps/web/src/components/Sidebar.tsx`                                         | folder mode follows Helm; no Settled (`NO_SETTLEMENT_ENVIRONMENTS`, section markers skipped); chats ordered by state; the layout decides the order and nesting of projects; empty projects shown; Settle hidden in rows and the context menu; waiting-chats count |
+| `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx`              | `depth`, `rails`, `ownRail`, `liProps` (drag and drop)                                                                                                                                                                                                            |
+| `apps/web/src/components/sidebar/SidebarThreadRow.tsx`                        | `folderDepth`, `folderRails`: indent and coloured lines                                                                                                                                                                                                           |
+| `apps/web/src/components/sidebar/SidebarThreadHeader.tsx`                     | `helmToggle` slot (counter, new folder, all chats)                                                                                                                                                                                                                |
+| `apps/web/src/components/sidebar/SidebarChrome.tsx`                           | Helm wordmark and label                                                                                                                                                                                                                                           |
+| `apps/web/src/components/chat/ChatHeader.tsx`                                 | Close session button                                                                                                                                                                                                                                              |
+| `apps/web/src/appInit.tsx`                                                    | window title shows "(N)" while chats wait                                                                                                                                                                                                                         |
+| `apps/web/src/components/settings/LabsSettingsPanel.tsx`, `settingsSearch.ts` | Labs rows                                                                                                                                                                                                                                                         |
+| `apps/desktop/src/settings/DesktopClientSettings.test.ts`                     | fixture lists the new keys                                                                                                                                                                                                                                        |
 
-Behavior: needs-you chats first, then by last activity, working last. `Zarina\Odoo` nests under `Zarina` when both are projects. A closed folder counts its nested chats. "All chats" drops the folders. Settling does nothing visible (no thread lands in Settled); the server's auto-settle rules should still be switched off in Settings -> Threads.
+Behavior: needs-you chats first, then by last activity, working last. Folders are free groups of projects (any depth, drag and drop, rename by double click, context menu); a project keeps its own name. Unplaced projects follow at the top level. A closed folder shows the count and status dot of everything below it. Coloured lines run from a folder through its chats. "All chats" drops the folders. Nothing lands in Settled; the server's auto-settle rules are not shown.
+
+## Close session
+
+The header button only puts a short request in the composer. The steps are in Helm (`System/Agents/close-session.md`), so they can change without code changes.
+
+## Branding and telemetry
+
+Visible strings (window title, welcome page, boot error, sidebar mark) say Helm Code. Icons are generated by `scripts/helm-make-icons.ps1` over the original file names (`assets/prod`, `assets/dev`, `apps/web/public`). Product analytics (`AnalyticsService.ts`) and relay traces (`otelEnvironment.ts`) are opt-in: off unless `T3CODE_TELEMETRY_ENABLED=true`. Many deep settings strings still say T3 Code.
 
 ## Known test drift
+
 Identity tests that hard-code official names fail on purpose (DesktopEnvironment, DesktopUserData, DesktopClerk, ElectronProtocol, remote). Update the expectations when touching them; do not revert the identity.
 
 ## Still official (to change before any public distribution)
-Icons and artwork in `apps/desktop/resources/`, update feed (disabled: no `app-update.yml` is produced and `T3CODE_DISABLE_AUTO_UPDATE=1` is set at run time), telemetry endpoints (to audit and zero).
+
+Artwork in `apps/desktop/resources/dmg` and the marketing and mobile apps, deep settings strings, update feed (disabled: no `app-update.yml` is produced and `T3CODE_DISABLE_AUTO_UPDATE=1` is set at run time).
 
 ## Sync rule
+
 Merge, never auto-merge: move to the newest stable tag in a branch, resolve conflicts, run `vp run check:changed`, back up `~/.helm-code` before the first run on a new tag.
