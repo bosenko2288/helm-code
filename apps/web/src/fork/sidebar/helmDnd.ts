@@ -43,9 +43,8 @@ function zoneFor(target: DropTarget, event: DragEvent<HTMLElement>): HelmDropZon
   if (target.kind === "root") return "inside";
   const rect = event.currentTarget.getBoundingClientRect();
   const fraction = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5;
-  if (target.kind === "project") return fraction < 0.5 ? "before" : "after";
   if (fraction < 0.3) return "before";
-  if (target.collapsed && fraction > 0.7) return "after";
+  if ((target.kind === "project" || target.collapsed) && fraction > 0.7) return "after";
   return "inside";
 }
 

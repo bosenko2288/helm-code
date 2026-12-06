@@ -162,18 +162,6 @@ describe("moveHelmNode", () => {
     );
     expect(same).toBe(nested);
   });
-
-  it("will not drop inside a project", () => {
-    const refused = moveHelmNode(
-      base,
-      { type: "project", key: "p2" },
-      { type: "project", key: "p3" },
-      "inside",
-      keys,
-    );
-    expect(refused).toBe(base);
-  });
-
   it("moves a node to the end of the top level", () => {
     const moved = moveHelmNodeToRoot(base, { type: "project", key: "p1" }, keys);
     expect(shape(moved)).toEqual([{ a: [] }, "p2", "p3", "p1"]);
@@ -241,5 +229,78 @@ describe("flattenHelmLayout", () => {
   it("marks a folder with nothing in it", () => {
     const rows = flattenHelmLayout({ nodes: [folder("empty")] }, []);
     expect(rows[0]).toMatchObject({ kind: "folder", hasChildren: false, projectKeys: [] });
+  });
+});
+
+describe("projects inside projects", () => {
+  const keys = ["a", "b", "c"];
+  const base: HelmLayout = { nodes: [project("a"), project("b"), project("c")] };
+
+  it("moves a project inside another project and flattens it one level deeper", () => {
+    const moved = moveHelmNode(
+      base,
+      { type: "project", key: "b" },
+      { type: "project", key: "a" },
+      "inside",
+      keys,
+    );
+    expect(moved.nodes[0]).toEqual({ type: "project", key: "a", children: [project("b")] });
+    const rows = flattenHelmLayout(moved, keys);
+    expect(rows.map((row) => [row.kind, row.kind === "project" ? row.key : "", row.depth])).toEqual(
+      [
+        ["project", "a", 0],
+        ["project", "b", 1],
+        ["project", "c", 0],
+      ],
+    );
+    expect(rows[1]!.ancestors).toEqual(["a"]);
+  });
+
+  it("carries nested projects along and refuses to move a project into its own child", () => {
+    const nested = moveHelmNode(
+      base,
+      { type: "project", key: "b" },
+      { type: "project", key: "a" },
+      "inside",
+      keys,
+    );
+    const refused = moveHelmNode(
+      nested,
+      { type: "project", key: "a" },
+      { type: "project", key: "b" },
+      "inside",
+      keys,
+    );
+    expect(refused).toBe(nested);
+    const intoFolder = moveHelmNode(
+      { nodes: [...nested.nodes, folder("f")] },
+      { type: "project", key: "a" },
+      { type: "folder", id: "f" },
+      "inside",
+      keys,
+    );
+    const flat = flattenHelmLayout(intoFolder, keys).map((row) =>
+      row.kind === "project" ? row.key : row.id,
+    );
+    expect(flat).toEqual(["c", "f", "a", "b"]);
+  });
+
+  it("round-trips nested projects and keeps them when a folder is deleted", () => {
+    const layout: HelmLayout = {
+      nodes: [folder("f", [{ type: "project", key: "a", children: [project("b")] }])],
+    };
+    expect(parseHelmLayout(serializeHelmLayout(layout))).toEqual(layout);
+    expect(removeHelmFolder(layout, "f").nodes).toEqual([
+      { type: "project", key: "a", children: [project("b")] },
+    ]);
+  });
+
+  it("does not lose a nested project when its parent is no longer known", () => {
+    const layout: HelmLayout = {
+      nodes: [{ type: "project", key: "gone", children: [project("b")] }],
+    };
+    expect(
+      flattenHelmLayout(layout, ["b"]).map((row) => (row.kind === "project" ? row.key : "")),
+    ).toEqual(["b"]);
   });
 });
