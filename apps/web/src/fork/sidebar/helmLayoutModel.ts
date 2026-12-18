@@ -160,6 +160,48 @@ export function serializeHelmLayout(layout: HelmLayout): string {
   });
 }
 
+/** Rewrites every project key, in the tree and in the styles. Folder ids are left as they are. */
+export function renameHelmProjectKeys(
+  layout: HelmLayout,
+  rename: (key: string) => string,
+): HelmLayout {
+  const renameNodes = (nodes: readonly HelmLayoutNode[]): HelmLayoutNode[] =>
+    nodes.map((node) => {
+      const children = renameNodes(childrenOf(node));
+      if (node.type === "folder") return { ...node, children };
+      const key = rename(node.key);
+      return children.length > 0 ? { type: "project", key, children } : { type: "project", key };
+    });
+  return {
+    ...layout,
+    nodes: renameNodes(layout.nodes),
+    ...(layout.styles === undefined
+      ? {}
+      : {
+          styles: Object.fromEntries(
+            Object.entries(layout.styles).map(([id, style]) => [rename(id), style]),
+          ),
+        }),
+  };
+}
+
+const PORTABLE_ENVIRONMENT = "local:";
+
+/**
+ * A project of this computer is keyed by this computer's environment id, which differs on every
+ * computer. The exchange file says `local:` instead, so the layout fits on both.
+ */
+export function toPortableProjectKey(key: string, environmentId: string): string {
+  const prefix = `${environmentId}:`;
+  return key.startsWith(prefix) ? `${PORTABLE_ENVIRONMENT}${key.slice(prefix.length)}` : key;
+}
+
+export function fromPortableProjectKey(key: string, environmentId: string): string {
+  return key.startsWith(PORTABLE_ENVIRONMENT)
+    ? `${environmentId}:${key.slice(PORTABLE_ENVIRONMENT.length)}`
+    : key;
+}
+
 function collectProjects(nodes: readonly HelmLayoutNode[], into: Set<string>): void {
   for (const node of nodes) {
     if (node.type === "project") into.add(node.key);

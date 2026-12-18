@@ -6,10 +6,13 @@ import {
   hasOpenHelmFolder,
   moveHelmNode,
   moveHelmNodeToRoot,
+  fromPortableProjectKey,
   parseHelmLayout,
   removeHelmFolder,
   renameHelmFolder,
+  renameHelmProjectKeys,
   serializeHelmLayout,
+  toPortableProjectKey,
   setAllHelmFoldersCollapsed,
   setHelmNodeStyle,
   setHelmFolderCollapsed,
@@ -413,5 +416,38 @@ describe("sync stamp and picture files", () => {
     expect(named.styles).toEqual({ p: { icon: "icons/0123456789abcdef.png" } });
     expect(setHelmNodeStyle(layout, "p", { icon: "icons/../../x.png" }).styles).toBeUndefined();
     expect(setHelmNodeStyle(layout, "p", { icon: "icons/short.png" }).styles).toBeUndefined();
+  });
+});
+
+describe("keys that fit on every computer", () => {
+  const env = "20fd4750-b8a5-429b-a109-220d978d5972";
+  const layout: HelmLayout = {
+    nodes: [
+      {
+        type: "project",
+        key: `${env}:d:/helm/zarina`,
+        children: [project("github.com/o/repo"), folder("f", [project(`${env}:d:/x`)])],
+      },
+    ],
+    styles: { [`${env}:d:/helm/zarina`]: { emoji: "💼" }, f: { color: "#112233" } },
+    updatedAt: 5,
+  };
+
+  it("swaps this computer's id for `local:` and back", () => {
+    const portable = renameHelmProjectKeys(layout, (key) => toPortableProjectKey(key, env));
+    expect(JSON.stringify(portable)).not.toContain(env);
+    expect(portable.styles).toEqual({
+      "local:d:/helm/zarina": { emoji: "💼" },
+      f: { color: "#112233" },
+    });
+    expect(portable.updatedAt).toBe(5);
+    const back = renameHelmProjectKeys(portable, (key) => fromPortableProjectKey(key, env));
+    expect(back).toEqual(layout);
+  });
+
+  it("leaves repository keys, folder ids and other computers' ids alone", () => {
+    expect(toPortableProjectKey("github.com/o/repo", env)).toBe("github.com/o/repo");
+    expect(toPortableProjectKey("other-id:d:/x", env)).toBe("other-id:d:/x");
+    expect(fromPortableProjectKey("github.com/o/repo", env)).toBe("github.com/o/repo");
   });
 });

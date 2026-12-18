@@ -6,17 +6,20 @@ import { useHelmSidebar } from "./useHelmSidebar";
 import { getClientSettings } from "../../hooks/useSettings";
 import { helmLayoutActions } from "./helmLayoutActions";
 import { parseHelmLayout } from "./helmLayoutModel";
-import { moveHelmIconsToFiles, syncHelmLayout } from "./helmSyncFiles";
+import { usePrimaryEnvironmentId } from "../../state/environments";
+import { moveHelmIconsToFiles, setHelmLocalEnvironmentId, syncHelmLayout } from "./helmSyncFiles";
 
 const POLL_MS = 30_000;
 
 export function HelmSyncRunner() {
   const helm = useHelmSidebar();
-  const enabled = helm.enabled;
+  const environmentId = usePrimaryEnvironmentId();
+  const enabled = helm.enabled && environmentId !== null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls a file and listens to window focus, which only the outside world can report
   useEffect(() => {
     if (!enabled) return;
+    setHelmLocalEnvironmentId(environmentId);
     let cancelled = false;
     const run = () => {
       void syncHelmLayout();
@@ -36,7 +39,7 @@ export function HelmSyncRunner() {
       clearInterval(timer);
       window.removeEventListener("focus", run);
     };
-  }, [enabled]);
+  }, [enabled, environmentId]);
 
   return null;
 }
