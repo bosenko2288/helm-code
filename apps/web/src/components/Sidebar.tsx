@@ -133,10 +133,14 @@ import {
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   countHelmNeedsAction,
+  countHelmWorking,
+  filterHelmFocusThreads,
   helmNodeColor,
   orderHelmFolderThreads,
   orderThreadsForHelm,
 } from "../fork/sidebar/helmSidebarModel"; // fork
+import { HelmFocusButton } from "../fork/sidebar/HelmFocusButton"; // fork
+import { useHelmFocus } from "../fork/sidebar/helmFocus"; // fork
 import {
   flattenHelmLayout,
   hasOpenHelmFolder,
@@ -155,8 +159,7 @@ import { HelmRootDropZone } from "../fork/sidebar/HelmRootDropZone"; // fork
 import { HelmNewFolderButton } from "../fork/sidebar/HelmNewFolderButton"; // fork
 import { useHelmSidebar } from "../fork/sidebar/useHelmSidebar"; // fork
 import { HelmAllChatsButton } from "../fork/sidebar/HelmAllChatsButton"; // fork
-import { HelmAttentionBadge } from "../fork/sidebar/HelmAttentionBadge"; // fork
-import { setHelmAttentionCount } from "../fork/sidebar/helmAttention"; // fork
+import { setHelmAttentionCount, setHelmWorkingCount } from "../fork/sidebar/helmAttention"; // fork
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -387,6 +390,7 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_KEYS: readonly string[] = []; // fork
+const HELM_NO_EMPTY_FOLDERS = () => false; // fork: the focus filter lists only projects with a match
 // fork: lookup that supports no environment, so partitionThreadList never settles a thread.
 const NO_SETTLEMENT_ENVIRONMENTS: ReadonlyMap<EnvironmentId, EnvironmentServerConfig> = new Map();
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
@@ -512,6 +516,7 @@ function useSidebarThreads(input: {
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const helm = useHelmSidebar(); // fork
+  const helmFocus = useHelmFocus(); // fork
   const helmLayout = useHelmLayout(); // fork
   // fork: Helm orders Working threads itself, so they stay in the active list.
   const workingShelfEnabled =
@@ -557,7 +562,8 @@ function useSidebarThreads(input: {
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
   const partition = partitionSidebarThreads({
-    threads,
+    // fork: the focus filter keeps chats that wait for the user or have an agent running.
+    threads: helm.enabled && helmFocus ? filterHelmFocusThreads(threads, helm.visitedAt) : threads,
     scopedProjectKeys,
     delegatedUnderParent,
     serverConfigs,
@@ -605,7 +611,11 @@ function useSidebarThreads(input: {
   const groupedFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty);
+      : groupSidebarThreadsByProject(
+          folderGroups,
+          activeThreads,
+          helm.enabled && helmFocus ? HELM_NO_EMPTY_FOLDERS : keepEmpty, // fork
+        );
   // fork: order each project's chats by state; the Helm layout then places projects in free folders.
   const shapedFolders =
     groupedFolders === null
@@ -615,7 +625,7 @@ function useSidebarThreads(input: {
         : groupedFolders;
   const helmProjectKeys =
     shapedFolders === null ? EMPTY_KEYS : shapedFolders.map((folder) => folder.group.projectKey);
-  const helmRows =
+  const helmRowsAll =
     shapedFolders === null || !helm.enabled
       ? null
       : flattenHelmLayout(
@@ -623,8 +633,11 @@ function useSidebarThreads(input: {
           helmProjectKeys,
           new Set(
             shapedFolders
-              .filter((folder) =>
-                folder.threads.some((thread) => threadShellKey(thread) === routeRowThreadKey),
+              .filter(
+                (folder) =>
+                  // fork: the focus filter opens every folder that still holds a chat.
+                  helmFocus ||
+                  folder.threads.some((thread) => threadShellKey(thread) === routeRowThreadKey),
               )
               .map((folder) => folder.group.projectKey),
           ),
@@ -640,6 +653,11 @@ function useSidebarThreads(input: {
               .map((folder) => folder.group.projectKey),
           ),
         );
+  // fork: the focus filter drops folders that hold no chat to show.
+  const helmRows =
+    helmFocus && helmRowsAll !== null
+      ? helmRowsAll.filter((row) => row.kind !== "folder" || row.projectKeys.length > 0)
+      : helmRowsAll;
   const threadsByKey = new Map(
     (shapedFolders ?? []).map((folder) => [folder.group.projectKey, folder.threads] as const),
   ); // fork
@@ -650,10 +668,9 @@ function useSidebarThreads(input: {
     shapedFolders === null
       ? null
       : shapedFolders.map((folder) => {
-          const collapsed = !resolveProjectExpanded(
-            projectExpandedById,
-            sidebarFolderExpansionKeys(folder.group),
-          );
+          const collapsed =
+            !helmFocus && // fork: the focus filter shows the chats it keeps
+            !resolveProjectExpanded(projectExpandedById, sidebarFolderExpansionKeys(folder.group));
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
           // A closed folder previews nothing; either way the open thread stays listed.
           const previewCount = collapsed ? 0 : FOLDER_PREVIEW_COUNT;
@@ -2296,6 +2313,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   useEffect(() => {
     setHelmAttentionCount(helmAttention);
   }, [helmAttention]);
+  const helmWorking = helmSidebar.enabled
+    ? countHelmWorking([...pinnedThreads, ...activeThreads], helmSidebar.visitedAt)
+    : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the count into the header store outside React
+  useEffect(() => {
+    setHelmWorkingCount(helmWorking);
+  }, [helmWorking]);
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
@@ -3449,12 +3473,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 <>
                   <HelmStylePicker />
                   <HelmSyncRunner />
-                  <HelmAttentionBadge />
-                  <HelmNewFolderButton />
+                  <HelmFocusButton />
                   <HelmCollapseAllButton anyOpen={helmAnyOpen} onSetAll={setAllHelmCollapsed} />
                   <HelmAllChatsButton />
                 </>
               } // fork
+              helmActions={<HelmNewFolderButton />} // fork
               projectScope={
                 <Combobox
                   items={projectScopeItems}

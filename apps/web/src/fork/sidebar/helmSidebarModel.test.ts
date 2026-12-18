@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   countHelmNeedsAction,
+  countHelmWorking,
+  filterHelmFocusThreads,
   helmNodeColor,
   orderHelmFolderThreads,
   orderThreadsForHelm,
@@ -144,6 +146,34 @@ describe("countHelmNeedsAction", () => {
       thread("d", { hasPendingUserInput: true }),
     ];
     expect(countHelmNeedsAction(threads)).toBe(2);
+  });
+});
+
+describe("focus filter", () => {
+  const threads = [
+    thread("a", { hasPendingApprovals: true }),
+    thread("b", { runtime: running }),
+    thread("c"),
+    thread("d", { hasPendingUserInput: true }),
+    thread("e", { runtime: idle }),
+  ];
+
+  it("keeps the chats that wait for the user or work, in their order", () => {
+    expect(filterHelmFocusThreads(threads).map((entry) => entry.id)).toEqual(["a", "b", "d"]);
+  });
+
+  it("counts the working chats apart from the waiting ones", () => {
+    expect(countHelmWorking(threads)).toBe(1);
+    expect(countHelmNeedsAction(threads)).toBe(2);
+  });
+
+  it("uses the visit time the caller gives, as the rows do", () => {
+    const finished = thread("f", {
+      latestRun: completedRun("2026-03-09T11:00:00.000Z"),
+      lastVisitedAt: "2026-03-09T10:00:00.000Z",
+    });
+    expect(filterHelmFocusThreads([finished]).length).toBe(1);
+    expect(filterHelmFocusThreads([finished], () => "2026-03-09T12:00:00.000Z").length).toBe(0);
   });
 });
 

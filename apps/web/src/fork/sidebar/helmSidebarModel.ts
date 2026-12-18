@@ -95,15 +95,35 @@ function helmFolderColor(projectKey: string): string {
   return `hsl(${(hash * 137) % 360} 62% 58%)`;
 }
 
+function bandOf<T extends HelmThreadInput>(
+  thread: T,
+  visitedAt?: (thread: T) => string | null | undefined,
+): HelmThreadBand {
+  return resolveHelmThreadBand(
+    visitedAt ? { ...thread, lastVisitedAt: visitedAt(thread) } : thread,
+  );
+}
+
 /** How many of these threads are waiting for the user. */
 export function countHelmNeedsAction<T extends HelmThreadInput>(
   threads: readonly T[],
   visitedAt?: (thread: T) => string | null | undefined,
 ): number {
-  let count = 0;
-  for (const thread of threads) {
-    const input = visitedAt ? { ...thread, lastVisitedAt: visitedAt(thread) } : thread;
-    if (resolveHelmThreadBand(input) === "needs-action") count += 1;
-  }
-  return count;
+  return threads.filter((thread) => bandOf(thread, visitedAt) === "needs-action").length;
+}
+
+/** How many of these threads have an agent running. */
+export function countHelmWorking<T extends HelmThreadInput>(
+  threads: readonly T[],
+  visitedAt?: (thread: T) => string | null | undefined,
+): number {
+  return threads.filter((thread) => bandOf(thread, visitedAt) === "working").length;
+}
+
+/** What the focus filter keeps: chats that wait for the user or have an agent running. */
+export function filterHelmFocusThreads<T extends HelmThreadInput>(
+  threads: readonly T[],
+  visitedAt?: (thread: T) => string | null | undefined,
+): T[] {
+  return threads.filter((thread) => bandOf(thread, visitedAt) !== "idle");
 }
