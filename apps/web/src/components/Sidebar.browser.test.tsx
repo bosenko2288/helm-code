@@ -1,4 +1,4 @@
-import appCss from "../index.css?inline";
+﻿import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -16,7 +16,7 @@ import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import * as shelfHooks from "../state/olderSettledShelf";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
-  DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_CLIENT_SETTINGS as BASE_CLIENT_SETTINGS, // fork
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
@@ -92,6 +92,8 @@ vi.mock("./sidebar/SidebarChrome", () => ({
   SidebarChromeFooter: () => null,
 }));
 
+// fork: these tests describe the standard sidebar, so they run with the Helm sidebar off.
+const DEFAULT_CLIENT_SETTINGS = { ...BASE_CLIENT_SETTINGS, helmSidebarEnabled: false };
 function project(id: string): Project {
   return {
     id: ProjectId.make(id),
@@ -459,6 +461,10 @@ describe("sidebar thread click", () => {
 
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using settingsStack = new DisposableStack(); // fork: standard sidebar, as in the tests above
+    const previousSettings = getClientSettings();
+    settingsStack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;

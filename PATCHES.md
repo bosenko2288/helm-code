@@ -47,7 +47,9 @@ Visible strings (window title, welcome page, boot error, sidebar mark) say Helm 
 
 ## Known test drift
 
-Identity tests that hard-code official names fail on purpose (DesktopEnvironment, DesktopUserData, DesktopClerk, ElectronProtocol, remote). Update the expectations when touching them; do not revert the identity.
+Checked 2026-12-19. Identity expectations were updated (profile `helmcode-v2`/`helmcode-dev`, `.helm-code`, scheme `helmcode`, name `Helm Code`) in DesktopAppIdentity, DesktopClerk, DesktopEnvironment, DesktopLifecycle, DesktopLinuxUrlHandler, DesktopPreReadyPlatform, DesktopUserData and DesktopWindow; the Sidebar browser tests run with `helmSidebarEnabled: false` because they describe the standard sidebar. Do not revert the identity to make a test pass; change the expectation.
+
+On Windows about 30 desktop tests fail on pristine upstream too (POSIX paths, symlinks, Linux/macOS-only flows): compare against an unmodified tag before blaming the fork. Method: check out the tag in a scratch clone, run `vp test run` in `apps/desktop`, diff the lists of FAIL lines.
 
 ## Still official (to change before any public distribution)
 
